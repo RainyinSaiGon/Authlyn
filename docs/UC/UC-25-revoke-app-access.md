@@ -6,7 +6,7 @@
 
 ## Trigger
 
-- User clicks "Revoke" on a connected application in Account > Connected Apps.
+- User clicks "Remove access" on a connected application in Account > Connected Apps.
 
 ## Preconditions
 
@@ -16,7 +16,7 @@
 ## Main Flow
 
 1. System lists all third-party applications that have an active OAuth grant, showing their name, client ID, granted scopes, and connected date.
-2. User clicks "Revoke" on the target application.
+2. User clicks "Remove access" on the target application.
 3. System revokes all access tokens and refresh tokens issued to that application for this user.
 4. System deletes or deactivates the consent grant record.
 5. The app is removed from the connected list.
@@ -33,5 +33,5 @@
 
 ## Related APIs/Tasks
 
-- APIs: `DELETE /api/me/apps/:clientId`
+- APIs: `GET /api/me/oauth/authorizations`, `DELETE /api/me/oauth/authorizations/{clientId}`
 - Tasks: [03-02](../tasks/03-02-oauth-authorization-server.md)

@@ -1,8 +1,8 @@
 import { authorizedRequest } from "@/features/auth/authorizedRequest";
 import { clearSession } from "@/features/auth/session";
-import type { AccountSession, CurrentUser, SecurityEvent } from "@/shared/types/auth";
+import type { AccountSession, AuthorizedApplication, CurrentUser, SecurityEvent } from "@/shared/types/auth";
 
-/** Bearer-authenticated identity endpoints (api-endpoints.md §2.4–2.6C, 2.9–2.10). */
+/** Bearer-authenticated identity endpoints (api-endpoints.md §2.4–2.6C, 2.9–2.10, 7.11). */
 export const accountApi = {
   me: (signal?: AbortSignal) => authorizedRequest<CurrentUser>("/api/me", { signal }),
   updateProfile: (profile: { displayName: string }) =>
@@ -15,6 +15,10 @@ export const accountApi = {
     authorizedRequest<void>("/api/auth/password", { method: "POST", body: passwords }),
   securityEvents: (signal?: AbortSignal) =>
     authorizedRequest<SecurityEvent[]>("/api/auth/security-events", { signal }),
+  authorizedApplications: (signal?: AbortSignal) =>
+    authorizedRequest<AuthorizedApplication[]>("/api/me/oauth/authorizations", { signal }),
+  withdrawApplication: (clientId: string) =>
+    authorizedRequest<void>(`/api/me/oauth/authorizations/${encodeURIComponent(clientId)}`, { method: "DELETE" }),
   logout: () => authorizedRequest<void>("/api/auth/logout", { method: "POST", body: {} }),
   logoutAll: () => authorizedRequest<void>("/api/auth/logout-all", { method: "POST" }),
   verifyEmail: (token: string) =>

@@ -33,6 +33,13 @@ public class JwtSessionStateValidator implements OAuth2TokenValidator<Jwt> {
                         "Session revoked",
                         null));
             }
+            if (isFromAnotherApplication(jwt) && sessionStateService.isApplicationAccessEnded(
+                    jwt.getSubject(), jwt.getClaimAsString("client_id"), jwt.getIssuedAt())) {
+                return OAuth2TokenValidatorResult.failure(new OAuth2Error(
+                        "invalid_token",
+                        "Access withdrawn",
+                        null));
+            }
             return OAuth2TokenValidatorResult.success();
         } catch (IllegalArgumentException ex) {
             return OAuth2TokenValidatorResult.failure(new OAuth2Error(
@@ -45,6 +52,11 @@ public class JwtSessionStateValidator implements OAuth2TokenValidator<Jwt> {
                     "Unable to validate session state",
                     null));
         }
+    }
+
+    private static boolean isFromAnotherApplication(Jwt jwt) {
+        String clientId = jwt.getClaimAsString("client_id");
+        return clientId != null && !JwtTokenService.OWN_CLIENT_ID.equals(clientId);
     }
 
     private String resolveSessionId(Jwt jwt) {

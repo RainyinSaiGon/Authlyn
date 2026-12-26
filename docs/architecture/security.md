@@ -93,4 +93,5 @@ An attacker who intercepts a single refresh token cannot persist access:
 
 - `audit_logs` table exists in schema with `actor_user_id`, `event_type`, `ip_address`, `details JSONB`. `AuditLogService` writes it in the caller's transaction; event types are listed in api-endpoints.md section 6A.8. `ip_address` and `user_agent` are not filled in yet.
 - Redis session-state keys follow the pattern `authlyn:session:revoked:{sessionId}` with TTL matching the session's `expires_at`.
+- `authlyn:application-access:ended:{userId}:{clientId}` holds the time (epoch seconds) at which the user withdrew an application's access. Older access tokens of that application are refused. TTL: the access token lifetime plus one minute.
 - Actuator exposes `health`, `info`, and `prometheus` endpoints.

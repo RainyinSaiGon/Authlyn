@@ -1,6 +1,6 @@
 # OIDC Authorization Server (Phase 2)
 
-Status: **signing users in to other applications works** (code flow with PKCE, refresh, consent, ID token, UserInfo, discovery; package `modules.identity.authserver`), as do the client registry and the `aud` and scope checks (§9). **Not built yet:** client credentials, revocation and the `jti` deny list, introspection, logout, `org_id`, `amr` on first-party tokens, withdrawing consent (UC-25) and several signing keys (§10). This page is the design for all of Phase 2. The HTTP surface is in [api-endpoints.md §7](./api-endpoints.md#7-oauth-21--openid-connect-authorization-server-phase-2), service ports in [interfaces.md §3.4](./interfaces.md), and tables in [database.md §1](./database.md).
+Status: **signing users in to other applications works** (code flow with PKCE, refresh, consent, ID token, UserInfo, discovery; package `modules.identity.authserver`), as do the client registry and the `aud` and scope checks (§9). **Not built yet:** client credentials, revocation and the `jti` deny list, introspection, logout, `org_id`, `amr` on first-party tokens and several signing keys (§10). This page is the design for all of Phase 2. The HTTP surface is in [api-endpoints.md §7](./api-endpoints.md#7-oauth-21--openid-connect-authorization-server-phase-2), service ports in [interfaces.md §3.4](./interfaces.md), and tables in [database.md §1](./database.md).
 
 ## 1. Goal
 
@@ -60,9 +60,9 @@ Rules:
 
 - Spring Authorization Server redirects to the frontend consent page `/oauth/consent` with `client_id`, `scope` and `state`. The page reads display data from `GET /api/public/oauth/consent-details` and submits the user's choice back to `POST /oauth2/authorize`.
 - Whatever serves the frontend in production must forbid framing it (`Content-Security-Policy: frame-ancestors 'none'`), so that no other site can trick a user into pressing Allow.
-- Consent is remembered per user and client. A later request for the same or fewer scopes skips the screen; a request for new scopes shows all of them and marks the ones already allowed. `prompt=consent` always shows the screen. Declining keeps earlier consent but gives the client nothing.
+- Consent is remembered per user and client. A client is asked about even when it wants only `openid`, which Spring by default would let through. A later request for the same or fewer scopes skips the screen; a request for new scopes shows all of them and marks the ones already allowed. `prompt=consent` always shows the screen. Declining keeps earlier consent but gives the client nothing.
 - Clients marked `firstParty` skip consent entirely. Only platform admins can set that flag.
-- Users can list and withdraw consent (UC-25). Withdrawing revokes the client's refresh tokens for that user.
+- Users can list and withdraw consent (UC-25). Withdrawing deletes the client's authorizations for that user and leaves a Redis marker, kept for one access-token lifetime, that makes `JwtSessionStateValidator` refuse the access tokens issued before it.
 
 ## 7. Token model
 

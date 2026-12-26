@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import { test, expect } from './support/fixtures';
 
@@ -26,6 +27,31 @@ test('a user signs in to another application and allows it', async ({ page, back
   await page.getByRole('button', { name: 'Allow' }).click();
 
   await expect(page).toHaveURL(`${CALLBACK}?code=code-for-openid+email&state=acme-state`);
+});
+
+test('a user takes back what they allowed, and the page has no WCAG 2.2 A/AA violations', async ({ page, backend }) => {
+  backend.addUser(EMAIL, PASSWORD);
+  await comeFromAcme(page);
+  const signIn = async () => {
+    await page.getByLabel('Email').fill(EMAIL);
+    await page.getByLabel('Password').fill(PASSWORD);
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  };
+  await signIn();
+  await page.getByRole('button', { name: 'Allow' }).click();
+  await expect(page.getByRole('heading', { name: 'Acme' })).toBeVisible();
+
+  await page.goto('/account/apps');
+  await signIn();
+  await expect(page.getByRole('list', { name: 'What Acme can do' })).toContainText('Use email');
+  const results = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+    .analyze();
+  expect(results.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
+
+  await page.getByRole('button', { name: 'Remove access for Acme' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Remove access' }).click();
+  await expect(page.getByText(/no apps yet/i)).toBeVisible();
 });
 
 test('a new user signs up on the way and declines', async ({ page, backend }) => {

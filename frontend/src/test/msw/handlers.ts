@@ -3,7 +3,7 @@ import type {
   AdminAuditEvent, AdminOrganization, AdminPage, AdminRole, AdminSession, AdminStats, AdminUserDetail, AdminUserSummary, JwkSet,
   OAuthClient, RegisterOAuthClientRequest, UpdateOAuthClientRequest,
 } from '@/shared/types/admin';
-import type { AccountSession, ConsentDetails, CurrentUser, SecurityEvent, LoginResponse, RefreshResponse, SignupResponse } from '@/shared/types/auth';
+import type { AccountSession, AuthorizedApplication, ConsentDetails, CurrentUser, SecurityEvent, LoginResponse, RefreshResponse, SignupResponse } from '@/shared/types/auth';
 
 /** Fake backend for tests: happy paths for every identity and admin console endpoint. Override per test with `server.use`. */
 
@@ -34,6 +34,17 @@ export const consentDetails: ConsentDetails = {
   ],
   previouslyGrantedScopes: ['openid'],
 };
+
+export const authorizedApplications: AuthorizedApplication[] = [
+  {
+    clientId: 'acme-web', name: 'Acme', logoUri: null, homepageUri: 'https://acme.example',
+    scopes: consentDetails.requestedScopes, grantedAt: '2026-12-26T04:00:00Z',
+  },
+  {
+    clientId: 'notes', name: 'Notes', logoUri: null, homepageUri: null,
+    scopes: [consentDetails.requestedScopes[0]], grantedAt: '2026-12-20T04:00:00Z',
+  },
+];
 
 export const signupResponse: SignupResponse = {
   userId: testUser.userId,
@@ -156,6 +167,8 @@ export const handlers = [
     const { displayName } = await request.json() as { displayName: string };
     return HttpResponse.json({ ...testUser, displayName: displayName || null });
   }),
+  http.get('*/api/me/oauth/authorizations', () => HttpResponse.json(authorizedApplications)),
+  http.delete('*/api/me/oauth/authorizations/:clientId', () => new HttpResponse(null, { status: 204 })),
   http.get('*/api/auth/sessions', () => HttpResponse.json(accountSessions)),
   http.delete('*/api/auth/sessions/:id', () => new HttpResponse(null, { status: 204 })),
   http.post('*/api/auth/password', () => new HttpResponse(null, { status: 204 })),

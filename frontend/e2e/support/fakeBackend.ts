@@ -30,6 +30,7 @@ export class FakeBackend {
   private passwordChanges: { userId: string; createdAt: string }[] = [];
   private browserSession: string | null = null; // the session behind the AUTHLYN_AS cookie
   private authorizeRequests = new Map<string, URLSearchParams>(); // consent state -> request
+  private allowedApps = new Map<string, { scopes: string[]; grantedAt: string }>(); // `userId clientId`
   private counter = 0;
 
   /** Calls by endpoint, e.g. calls['POST /api/public/auth/refresh']. */
@@ -95,6 +96,10 @@ export class FakeBackend {
     const asked = this.authorizeRequests.get(answer.get('state') ?? '');
     if (!asked) return goTo(route, '/oauth/error?error=invalid_request');
     this.authorizeRequests.delete(answer.get('state')!);
+    if (answer.has('scope')) {
+      const { userId } = this.sessions.get(this.browserSession!)!;
+      this.allowedApps.set(`${userId} ${asked.get('client_id')}`, { scopes: answer.getAll('scope'), grantedAt: new Date().toISOString() });
+    }
     const outcome = answer.has('scope') ? `code=code-for-${answer.getAll('scope').join('+')}` : 'error=access_denied';
     return goTo(route, `${asked.get('redirect_uri')}?${outcome}&state=${asked.get('state')}`);
   }
@@ -233,6 +238,20 @@ export class FakeBackend {
         user.password = body!.newPassword!;
         for (const s of this.sessions.values()) if (s.userId === user.userId) s.revoked = true;
         return status(route, 204);
+      }
+      case 'GET /api/me/oauth/authorizations': {
+        const session = this.sessionFor(request.headers()['authorization']);
+        if (!session) return status(route, 401);
+        const mine = [...this.allowedApps].filter(([key]) => key.startsWith(`${session.userId} `));
+        return json(route, 200, mine.map(([key, { scopes, grantedAt }]) => ({
+          clientId: key.split(' ')[1], name: 'Acme', logoUri: null, homepageUri: null, grantedAt,
+          scopes: scopes.map((scope) => ({ scope, description: `Use ${scope}` })),
+        })));
+      }
+      case 'DELETE /api/me/oauth/authorizations/acme-web': {
+        const session = this.sessionFor(request.headers()['authorization']);
+        if (!session) return status(route, 401);
+        return status(route, this.allowedApps.delete(`${session.userId} acme-web`) ? 204 : 404);
       }
       case 'GET /.well-known/jwks.json':
         return json(route, 200, { keys: [{ kty: 'RSA', kid: 'authlyn-key-1', use: 'sig', alg: 'RS256', n: 'x'.repeat(342), e: 'AQAB' }] });

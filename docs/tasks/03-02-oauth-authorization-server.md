@@ -34,7 +34,7 @@ Scope decisions (2026-11-14): customer identity plus service-to-service; portfol
 - [x] Authorization code + PKCE, refresh rotation with reuse detection
 - [ ] Client credentials
 - [x] Consent: remembered per user and client, first-party skip, `GET /api/public/oauth/consent-details`
-- [ ] `/api/me/oauth/authorizations`
+- [x] `/api/me/oauth/authorizations`
 - [x] First-party access tokens carry `aud`, `scope` and `client_id`
 - [x] Applications' access tokens carry `aud`, `scope`, `client_id`, `sid` and `amr`
 - [ ] `amr` on first-party tokens; `organization` parameter and `org_id`
@@ -50,7 +50,7 @@ Scope decisions (2026-11-14): customer identity plus service-to-service; portfol
 - [x] `/oauth/consent` and `/oauth/error` pages
 - [x] Sign-in and sign-up screens handle `?flow=oauth` (browser-session sign-in, then return to `/oauth2/authorize`)
 - [x] Vite proxy for `/oauth2` and `/userinfo`
-- [ ] Account page for connected applications
+- [x] Account page for connected applications
 - [x] `RequireAdmin` checks `scope` contains `admin` instead of a `roles` claim
 
 ### Tests

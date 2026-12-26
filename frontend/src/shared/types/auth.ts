@@ -80,11 +80,27 @@ export type StoredSession = {
 
 export type SocialProvider = "google" | "github";
 
+/** A permission in words a user understands. */
+export interface ScopeDescription {
+  scope: string;
+  description: string;
+}
+
+/** Backend `AuthorizedApplicationResponse`: an application the user allowed to use their account. */
+export interface AuthorizedApplication {
+  clientId: string;
+  name: string;
+  logoUri: string | null;
+  homepageUri: string | null;
+  scopes: ScopeDescription[];
+  grantedAt: string;
+}
+
 /** Backend `ConsentDetailsResponse`: what an application asks for, and what the user allowed it earlier. */
 export interface ConsentDetails {
   client: { clientId: string; name: string; logoUri: string | null; homepageUri: string | null };
   /** The account the answer is for; null when nobody is signed in any more. */
   signedInAs: string | null;
-  requestedScopes: { scope: string; description: string }[];
+  requestedScopes: ScopeDescription[];
   previouslyGrantedScopes: string[];
 }
