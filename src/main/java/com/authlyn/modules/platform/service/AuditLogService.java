@@ -1,8 +1,11 @@
 package com.authlyn.modules.platform.service;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,6 +30,13 @@ public class AuditLogService {
     @Transactional(propagation = Propagation.MANDATORY)
     public void record(UUID actorUserId, UUID targetUserId, String eventType, Map<String, String> details) {
         auditLogRepository.save(new AuditLogEntity(null, actorUserId, targetUserId, eventType, details));
+    }
+
+    /** The newest events of these types about one user. */
+    @Transactional(readOnly = true)
+    public List<AuditLogEntity> newestAbout(UUID targetUserId, Collection<String> eventTypes, int limit) {
+        return auditLogRepository.findByTargetUserIdAndEventTypeInOrderByCreatedAtDesc(
+                targetUserId, eventTypes, Limit.of(limit));
     }
 
     /** Like {@link #record}, for an event inside an organization. */

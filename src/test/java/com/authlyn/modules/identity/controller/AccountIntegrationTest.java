@@ -8,6 +8,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpHeaders;
@@ -21,8 +22,11 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
 import com.authlyn.modules.identity.domain.IdentityEntity;
+import com.authlyn.modules.identity.domain.UserEntity;
 import com.authlyn.modules.identity.repository.IdentityJpaRepository;
+import com.authlyn.modules.identity.repository.UserJpaRepository;
 import com.authlyn.modules.platform.repository.AuditLogJpaRepository;
+import com.authlyn.shared.mail.MailMessage;
 import com.authlyn.shared.mail.MailService;
 import com.authlyn.shared.ratelimit.LoginAttemptLimiter;
 import com.authlyn.shared.security.state.RedisSessionStateService;
@@ -33,7 +37,10 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -55,6 +62,7 @@ class AccountIntegrationTest {
     private static final String PASSWORD = "SecurePass1!";
 
     @Autowired private WebApplicationContext context;
+    @Autowired private UserJpaRepository users;
     @Autowired private IdentityJpaRepository identities;
     @Autowired private AuditLogJpaRepository auditLogs;
     @MockitoBean private RedisSessionStateService redisSessionStateService;
@@ -177,6 +185,94 @@ class AccountIntegrationTest {
             refresh(other).andExpect(status().isUnauthorized());
         }
         assertEquals(2, auditCount("session.revoked"));
+    }
+
+    @Test
+    void testChangePasswordKeepsThisSessionAndEndsTheOthers() throws Exception {
+        SignedIn laptop = signUp("maya");
+        SignedIn phone = signIn(laptop.email(), "Phone");
+
+        changePassword(laptop, PASSWORD, "N3w-password!").andExpect(status().isNoContent());
+
+        me(laptop).andExpect(status().isOk());
+        refresh(laptop).andExpect(status().isOk());
+        me(phone).andExpect(status().isUnauthorized());
+        refresh(phone).andExpect(status().isUnauthorized());
+        login(laptop.email(), PASSWORD).andExpect(status().isUnauthorized());
+        login(laptop.email(), "N3w-password!").andExpect(status().isOk());
+        assertEquals(1, auditCount("user.password_changed"));
+        verify(mailService).send(argThat(mail -> mail.templateName().equals("password-changed")
+                && mail.to().equals(laptop.email())));
+    }
+
+    @Test
+    void testChangePasswordCancelsUnusedResetLinks() throws Exception {
+        SignedIn maya = signUp("maya");
+        mockMvc.perform(post("/api/public/auth/password-reset/request").contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.createObjectNode().put("email", maya.email()).toString()))
+                .andExpect(status().isNoContent());
+        ArgumentCaptor<MailMessage> mails = ArgumentCaptor.forClass(MailMessage.class);
+        verify(mailService, atLeastOnce()).send(mails.capture());
+        String resetToken = (String) mails.getValue().variables().get("resetToken");
+
+        changePassword(maya, PASSWORD, "N3w-password!").andExpect(status().isNoContent());
+
+        mockMvc.perform(post("/api/public/auth/password-reset/confirm").contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.createObjectNode().put("resetToken", resetToken)
+                        .put("newPassword", "An0ther-pass!").toString()))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void testChangePasswordRefusesBadRequestsAndChangesNothing() throws Exception {
+        SignedIn maya = signUp("maya");
+        SignedIn phone = signIn(maya.email(), "Phone");
+
+        changePassword(maya, "Wrong-pass1!", "N3w-password!").andExpect(status().isForbidden());
+        changePassword(maya, PASSWORD, "weak").andExpect(status().isBadRequest());
+        changePassword(maya, PASSWORD, PASSWORD).andExpect(status().isBadRequest());
+        when(loginAttemptLimiter.isBlocked("password-change:" + maya.userId())).thenReturn(true);
+        changePassword(maya, PASSWORD, "N3w-password!").andExpect(status().isTooManyRequests());
+
+        me(phone).andExpect(status().isOk());
+        login(maya.email(), PASSWORD).andExpect(status().isOk());
+        assertEquals(0, auditCount("user.password_changed"));
+    }
+
+    @Test
+    void testChangePasswordRefusesAccountsWithoutOne() throws Exception {
+        SignedIn maya = signUp("maya");
+        UserEntity user = users.findById(maya.userId()).orElseThrow();
+        user.setPasswordHash(null);
+        users.save(user);
+
+        changePassword(maya, PASSWORD, "N3w-password!").andExpect(status().isConflict());
+    }
+
+    @Test
+    void testSecurityEventsShowOnlyTheCallersNewestFirst() throws Exception {
+        SignedIn maya = signUp("maya");
+        SignedIn other = signUp("other");
+        updateName(other, "Someone else").andExpect(status().isOk());
+        changePassword(maya, PASSWORD, "N3w-password!").andExpect(status().isNoContent());
+
+        send(maya, get("/api/auth/security-events")).andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(2)))
+                .andExpect(jsonPath("$[0].eventType").value("user.password_changed"))
+                .andExpect(jsonPath("$[0].userAgent").value(nullValue()))
+                .andExpect(jsonPath("$[1].eventType").value("session.started"))
+                .andExpect(jsonPath("$[1].userAgent").value("Laptop"));
+        mockMvc.perform(get("/api/auth/security-events")).andExpect(status().isUnauthorized());
+    }
+
+    private ResultActions changePassword(SignedIn caller, String current, String next) throws Exception {
+        return send(caller, post("/api/auth/password").contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.createObjectNode().put("currentPassword", current).put("newPassword", next).toString()));
+    }
+
+    private ResultActions login(String email, String password) throws Exception {
+        return mockMvc.perform(post("/api/public/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.createObjectNode().put("email", email).put("password", password).toString()));
     }
 
     private ResultActions me(SignedIn caller) throws Exception {

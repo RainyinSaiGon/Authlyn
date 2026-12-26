@@ -63,6 +63,11 @@ An attacker who intercepts a single refresh token cannot persist access:
 - Successful reset revokes all active sessions and refresh tokens.
 - Emails are sent in the background, so response time does not show whether an account exists.
 
+### Password Change Abuse
+
+- Changing a password needs the current one, so a stolen session alone cannot take over the account. Guesses are limited to 10 per 15 minutes for each user.
+- A change revokes every other session and any unused reset link, and emails the user.
+
 ### Email Verification Abuse
 
 - Confirming a link requires being signed in to the account it was sent for. The owner of an address cannot be tricked into verifying an account that someone else created with it. This matters because social login links to an existing account only when its email is verified.

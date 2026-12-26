@@ -13,6 +13,7 @@ Migration SQL files remain the implementation source of truth. This document des
   - `src/main/resources/db/migration/V4__chatbot_schema.sql`
   - `src/main/resources/db/migration/V5__platform_role.sql`
   - `src/main/resources/db/migration/V6__email_verification_tokens.sql`
+  - `src/main/resources/db/migration/V7__audit_logs_target_index.sql`
 - Target database: PostgreSQL 18+
 - Primary key strategy: `UUID` with `gen_random_uuid()`
 - Timestamp strategy: `TIMESTAMPTZ` in UTC
@@ -116,7 +117,7 @@ Expected hot reads:
 ### 4.3 Platform indexes
 
 - `idx_api_keys_org_id`
-- `idx_audit_logs_org_id`, `idx_audit_logs_event_type`, `idx_audit_logs_created_at`
+- `idx_audit_logs_org_id`, `idx_audit_logs_event_type`, `idx_audit_logs_created_at`, `idx_audit_logs_target_user_id_created_at`
 - `idx_webhook_deliveries_webhook_id`, `idx_webhook_deliveries_status`
 
 Expected hot reads:
@@ -157,7 +158,7 @@ Expected hot reads:
 
 ## 7. Next Additions (Planned)
 
-### 7.1 Phase 2: OAuth/OIDC authorization server (planned migration `V6`)
+### 7.1 Phase 2: OAuth/OIDC authorization server (planned migration `V8`)
 
 Design: [oidc-authorization-server.md](./oidc-authorization-server.md).
 

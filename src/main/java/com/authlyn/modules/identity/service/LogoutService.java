@@ -58,6 +58,16 @@ public class LogoutService {
         return true;
     }
 
+    /** Revokes the user's active sessions except the one to keep. */
+    @Transactional
+    public void logoutOthers(UUID userId, UUID keptSessionId, String reason) {
+        for (SessionEntity session : sessionRepository.findActiveByUserId(userId, Instant.now())) {
+            if (!session.getId().equals(keptSessionId)) {
+                revoke(session, reason);
+            }
+        }
+    }
+
     /**
      * Revokes any session on behalf of an administrator. Returns the session if this call revoked
      * it, or empty if it was already revoked.
