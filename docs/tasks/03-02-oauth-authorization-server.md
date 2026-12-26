@@ -33,9 +33,10 @@ Scope decisions (2026-11-14): customer identity plus service-to-service; portfol
 - [ ] Browser session cookie `AUTHLYN_AS` and `POST/DELETE /api/public/auth/browser-session`; social login resumes OAuth flows
 - [ ] Authorization code + PKCE, refresh rotation with reuse detection, client credentials
 - [ ] Consent: remembered per user and client, first-party skip, `GET /api/public/oauth/consent-details`, `/api/me/oauth/authorizations`
+- [x] First-party access tokens carry `aud`, `scope` and `client_id`
 - [ ] Token customizer: `aud`, `scope`, `client_id`, `sid`, `org_id`, `amr` on every access token, first-party logins included
 - [ ] ID token, `/userinfo`, `/connect/logout`, `/oauth2/revoke` (with `jti` deny list), `/oauth2/introspect`
-- [ ] Resource server: require `aud` ∋ `authlyn-api`; `/api/admin/**` needs `SCOPE_admin`; org endpoints need `orgs:read` / `orgs:write`
+- [x] Resource server: require `aud` ∋ `authlyn-api`; `/api/admin/**` needs `SCOPE_admin`; org endpoints need `orgs:read` / `orgs:write`
 - [x] Platform role: `PlatformRoleService`, `AUTHLYN_BOOTSTRAP_ADMIN_EMAILS`
 - [ ] `PUT /api/admin/users/{id}/platform-role`
 - [ ] Multiple signing keys with one active `kid`
@@ -54,7 +55,7 @@ Scope decisions (2026-11-14): customer identity plus service-to-service; portfol
 - [ ] Unregistered `redirect_uri` shows an error page and never redirects
 - [ ] `admin` scope: granted to platform admins on first-party clients only
 - [ ] Session revocation (logout, logout-all, password reset) revokes OAuth authorizations
-- [ ] Tokens without `authlyn-api` in `aud` are rejected
+- [x] Tokens without `authlyn-api` in `aud` are rejected
 
 ---
 

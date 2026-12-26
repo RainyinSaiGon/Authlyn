@@ -1,6 +1,6 @@
 # OIDC Authorization Server (Phase 2)
 
-Status: **contract; only the client registry (api-endpoints.md §7.12) is implemented**. This page fixes the design for Phase 2 before the code is written. The HTTP surface is in [api-endpoints.md §7](./api-endpoints.md#7-oauth-21--openid-connect-authorization-server-phase-2), service ports in [interfaces.md §3.4](./interfaces.md), and planned tables in [database.md §7](./database.md).
+Status: **contract; only the client registry (api-endpoints.md §7.12), the access token claims except `amr` and `org_id` (§7.1) and the `aud` and scope checks (§9) are implemented**. This page fixes the design for Phase 2 before the code is written. The HTTP surface is in [api-endpoints.md §7](./api-endpoints.md#7-oauth-21--openid-connect-authorization-server-phase-2), service ports in [interfaces.md §3.4](./interfaces.md), and planned tables in [database.md §7](./database.md).
 
 ## 1. Goal
 
@@ -114,7 +114,7 @@ Platform admins are marked by `users.platform_role` (`user` | `admin`, default `
 ## 9. Resource-server rules (how APIs check tokens)
 
 - Authlyn's own API accepts a token only if `aud` contains `authlyn-api`, then maps `scope` to `SCOPE_*` authorities as Spring does by default.
-- `/api/admin/**` requires `SCOPE_admin`. Org endpoints require `SCOPE_orgs:read` / `SCOPE_orgs:write` in addition to the membership checks they already do.
+- `/api/admin/**` requires `SCOPE_admin`. Org endpoints require `SCOPE_orgs:read` / `SCOPE_orgs:write` in addition to the membership checks they already do. All other endpoints accept only tokens with `client_id` = `authlyn-web`.
 - The `sid` revocation check (Redis) stays for every token that has a `sid`. Access tokens revoked one by one through `/oauth2/revoke` are also checked, by `jti`, against a Redis deny list kept until the token's `exp`.
 - Other services validate offline against `/.well-known/jwks.json` and must check `iss`, `aud`, `exp` and the scopes they need.
 

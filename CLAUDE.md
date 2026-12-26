@@ -70,7 +70,7 @@ New features belong in `modules.<domain>`. Cross-cutting concerns (security, con
 - **`SecurityConfig`** — CORS, OAuth2 resource server, JWT encoder/decoder beans, public endpoint whitelist
 - **`JwtSessionStateValidator`** — rejects access tokens whose session id has been revoked in Redis
 - **`RedisSessionStateService`** — stores session revocation markers in Redis
-- **`JwtTokenService`** — issues access tokens with session (`sid`) claims
+- **`JwtTokenService`** — issues access tokens for Authlyn's own frontend (`aud` = `authlyn-api`, `client_id` = `authlyn-web`, `scope`, `sid`). `SecurityConfig` refuses tokens without that `aud`, and closes every endpoint to other applications unless it checks a scope, as `/api/orgs/**` and `/api/admin/**` do
 - **`PasswordResetService`** — issues one-time password reset tokens, emails the link, and revokes active sessions on confirmation
 - **`PasswordChangeService`** — changes a signed-in user's password, keeps the current session and revokes the others
 - **`EmailVerificationService`** — emails a link at signup; confirming it needs a signed-in session for the same account (see `docs/architecture/security.md`)
