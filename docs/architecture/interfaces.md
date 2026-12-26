@@ -487,15 +487,17 @@ record CreatedApiKeyResponse(ApiKeyResponse apiKey, String key)  // key returned
 
 ```java
 interface WebhookService {
-  WebhookView create(CreateWebhookCommand command)
-  void delete(DeleteWebhookCommand command)
-  List<WebhookView> list(OrganizationId organizationId)
-  void dispatch(WebhookEvent event)
+  List<WebhookResponse> list()
+  WebhookResponse create(UUID adminId, WebhookRequest request)
+  WebhookResponse update(UUID adminId, UUID id, WebhookRequest request)
+  void delete(UUID adminId, UUID id)
+  void sendTest(UUID id)
+  void sendAgain(UUID id, UUID deliveryId)
+  void queue(AuditLogEntity event)  // for every audited event, in its transaction
 }
 
-interface WebhookDeliveryService {
-  DeliveryResult deliver(WebhookEndpoint endpoint, WebhookEvent event)
-  void retryPending()
+interface WebhookDeliveryWorker {
+  void deliverDue()  // every 5 seconds
 }
 ```
 

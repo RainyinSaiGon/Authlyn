@@ -85,6 +85,13 @@ An attacker who intercepts a single refresh token cannot persist access:
 - A key cannot reach account endpoints, so a leaked key cannot make more keys or change the password.
 - `ak_` at the start lets secret scanners find leaked keys.
 
+### Webhook Abuse
+
+- Authlyn sends webhooks from inside its own network. Only `https` is accepted, and before every attempt the host is looked up and refused if it leads to a private, loopback or link-local address (`WebhookAddressPolicy`). Redirects are not followed, and answers are not shown.
+- The check and the connection each look the name up; Java's DNS cache (30 seconds by default) makes them agree. Do not set `networkaddress.cache.ttl` to 0.
+- `AUTHLYN_WEBHOOKS_ALLOW_PRIVATE_ADDRESSES=true` turns the check off, for local development or internal receivers.
+- Events are signed with Authlyn's own key, so there is no shared secret to leak. `typ` `secevent+jwt` and the receiver's address as `aud` keep them from being used as access tokens.
+
 ### Email Verification Abuse
 
 - Confirming a link requires being signed in to the account it was sent for. The owner of an address cannot be tricked into verifying an account that someone else created with it. This matters because social login links to an existing account only when its email is verified.

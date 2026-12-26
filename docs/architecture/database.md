@@ -48,8 +48,8 @@ Migration SQL files remain the implementation source of truth. This document des
 | `api_keys` | `modules.apikey` | Programmatic access credentials | API key service |
 | `audit_logs` | `modules.platform` (shared sink) | Security/audit event record | audit publisher + module event writers |
 | `consents` | `modules.platform` / identity | User consent tracking | consent/privacy services |
-| `webhooks` | `modules.platform` | Webhook endpoint configuration | webhook management service |
-| `webhook_deliveries` | `modules.platform` | Delivery attempt records and retry state | webhook delivery worker |
+| `webhooks` | `modules.webhook` | Webhook endpoint configuration | `WebhookService` |
+| `webhook_deliveries` | `modules.webhook` | Events on their way and what came of them, kept 30 days | `WebhookService`, `WebhookDeliveryWorker` |
 
 ## 2. Key Referential Constraints
 
@@ -135,7 +135,7 @@ Expected hot reads:
 
 - `idx_api_keys_org_id`, `idx_api_keys_user_id` (`V11`)
 - `idx_audit_logs_org_id`, `idx_audit_logs_event_type`, `idx_audit_logs_created_at`, `idx_audit_logs_target_user_id_created_at`
-- `idx_webhook_deliveries_webhook_id`, `idx_webhook_deliveries_status`
+- `idx_webhook_deliveries_webhook_id_created_at`, `idx_webhook_deliveries_due` (pending rows only), `idx_webhook_deliveries_created_at` (`V12`)
 
 Expected hot reads:
 
@@ -174,7 +174,13 @@ Expected hot reads:
 - A key belongs to a user; `org_id` is not used yet. Only the hash and the first 11 characters are stored.
 - Revoking sets `revoked_at`. A key without an owner (`user_id` empty) does not work.
 
-### 5.6 Soft delete usage
+### 5.6 Webhooks
+
+- `webhooks.org_id` is not used yet: webhooks belong to the platform.
+- A delivery row is written in the transaction of the action it is about, and sent later (an outbox).
+- A worker takes a delivery by raising `attempts` and moving `next_attempt_at` ahead in one update, so several instances never send it at the same time.
+
+### 5.7 Soft delete usage
 
 - `users` and `organizations` include `deleted_at` for soft-delete workflows.
 - Related data cleanup is currently driven by FK delete behavior and future policy tasks.
