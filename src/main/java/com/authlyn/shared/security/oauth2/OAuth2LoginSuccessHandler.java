@@ -5,6 +5,7 @@ import com.authlyn.modules.identity.domain.IdentityEntity;
 import com.authlyn.modules.identity.domain.SessionEntity;
 import com.authlyn.modules.identity.domain.SignInMethod;
 import com.authlyn.modules.identity.domain.UserEntity;
+import com.authlyn.modules.identity.mfa.MfaChallengeService;
 import com.authlyn.modules.identity.repository.IdentityJpaRepository;
 import com.authlyn.modules.identity.repository.SessionJpaRepository;
 import com.authlyn.modules.identity.repository.UserJpaRepository;
@@ -21,8 +22,10 @@ import org.springframework.security.web.authentication.AuthenticationSuccessHand
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.util.UriComponentsBuilder;
+import org.springframework.web.util.UriUtils;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Locale;
@@ -47,6 +50,9 @@ import java.util.UUID;
  * <p>The browser is redirected back with a one-time {@code code} (see {@link OAuthLoginCodeService}),
  * never with tokens in the URL. A login on the way to another application instead signs the browser in at the
  * authorization server and goes back to that application's request.
+ *
+ * <p>A user who turned on two-step sign-in is not signed in yet. The code then leads to the second step, which the
+ * frontend asks for.
  */
 @Component
 public class OAuth2LoginSuccessHandler implements AuthenticationSuccessHandler {
@@ -59,6 +65,7 @@ public class OAuth2LoginSuccessHandler implements AuthenticationSuccessHandler {
     private final SessionJpaRepository sessionJpaRepository;
     private final OAuthLoginCodeService loginCodeService;
     private final BrowserSessionService browserSessionService;
+    private final MfaChallengeService mfaChallenges;
     private final AuthlynJwtProperties jwtProperties;
     private final String redirectUri;
 
@@ -68,6 +75,7 @@ public class OAuth2LoginSuccessHandler implements AuthenticationSuccessHandler {
             SessionJpaRepository sessionJpaRepository,
             OAuthLoginCodeService loginCodeService,
             BrowserSessionService browserSessionService,
+            MfaChallengeService mfaChallenges,
             AuthlynJwtProperties jwtProperties,
             @Value("${authlyn.web.oauth2-redirect-uri:http://localhost:5173/oauth/callback}") String redirectUri) {
         this.userJpaRepository = userJpaRepository;
@@ -75,6 +83,7 @@ public class OAuth2LoginSuccessHandler implements AuthenticationSuccessHandler {
         this.sessionJpaRepository = sessionJpaRepository;
         this.loginCodeService = loginCodeService;
         this.browserSessionService = browserSessionService;
+        this.mfaChallenges = mfaChallenges;
         this.jwtProperties = jwtProperties;
         this.redirectUri = redirectUri;
     }
@@ -114,6 +123,16 @@ public class OAuth2LoginSuccessHandler implements AuthenticationSuccessHandler {
         }
 
         String authorizeQuery = ResumableLoginRequestResolver.takeAuthorizeQuery(request);
+        if (mfaChallenges.isRequiredFor(user.getId())) {
+            String code = loginCodeService.issueCodeForSecondStep(user.getId());
+            UriComponentsBuilder callback = UriComponentsBuilder.fromUriString(redirectUri).queryParam("code", code);
+            if (authorizeQuery != null) {
+                callback.queryParam("flow", "oauth")
+                        .queryParam("request", UriUtils.encode(authorizeQuery, StandardCharsets.UTF_8));
+            }
+            response.sendRedirect(callback.build(true).toUriString());
+            return;
+        }
         if (authorizeQuery != null) {
             browserSessionService.start(user.getId(), SignInMethod.FEDERATED, request, response);
             response.sendRedirect(jwtProperties.getIssuer() + "/oauth2/authorize?" + authorizeQuery);

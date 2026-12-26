@@ -2,6 +2,8 @@ import { request } from "@/shared/api/http";
 import type {
   LoginRequest,
   LoginResponse,
+  MfaChallenge,
+  MfaChallengeRequest,
   PasswordResetConfirmRequest,
   RefreshResponse,
   SignupRequest,
@@ -17,7 +19,10 @@ export const authApi = {
     request<SignupResponse>("/api/public/auth/signup", { method: "POST", body }),
 
   login: (body: LoginRequest) =>
-    request<LoginResponse>("/api/public/auth/login", { method: "POST", body }),
+    request<LoginResponse | MfaChallenge>("/api/public/auth/login", { method: "POST", body }),
+
+  completeMfa: (body: MfaChallengeRequest) =>
+    request<LoginResponse>("/api/public/auth/mfa/challenge", { method: "POST", body }),
 
   refresh: (refreshToken: string) =>
     request<RefreshResponse>("/api/public/auth/refresh", { method: "POST", body: { refreshToken } }),

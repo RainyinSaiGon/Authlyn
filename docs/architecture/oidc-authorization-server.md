@@ -47,6 +47,7 @@ These answer the open questions in the platform review and bound everything belo
 
 1. A client sends the browser to `GET /oauth2/authorize`. With no session, Authlyn redirects to the frontend at `/auth/sign-in?flow=oauth&request=...`. The request travels in the URL, so nothing is stored for visitors who never sign in.
 2. The sign-in screen calls `POST /api/public/auth/browser-session` with email and password, or uses social login. Either way Authlyn creates a normal `sessions` row and sets the `AUTHLYN_AS` cookie (`HttpOnly`, `Secure`, `SameSite=Lax`, path `/`) holding a reference to that session.
+   When the user turned on two-step sign-in, the answer is `202` instead, and the cookie is set only after `POST /api/public/auth/browser-session/mfa` accepts a code.
 3. The frontend sends the browser back to `/oauth2/authorize`, which now sees the session and continues to consent.
 
 Rules:
@@ -80,10 +81,10 @@ Applies to **every** access token Authlyn issues, including the first-party `/ap
 | `client_id` | the OAuth client; `authlyn-web` for first-party logins |
 | `sid` | Authlyn session id (absent for `client_credentials`) |
 | `org_id` | only when the request asked for an organization and the user is a member |
-| `amr` | how the user signed in: `["pwd"]` or `["fed"]` (social) |
+| `amr` | how the user signed in: `["pwd"]` or `["fed"]` (social), plus `"mfa"` after a second step |
 | `iat`, `exp`, `jti` | as today; lifetime stays `authlyn.jwt.access-token-minutes` (15) |
 
-`acr` is left out until MFA exists (Phase 3 task 03-01), so it never claims an assurance level Authlyn cannot back.
+`acr` is left out: applications can read `amr`, and Authlyn defines no assurance levels.
 
 ### 7.2 ID token
 

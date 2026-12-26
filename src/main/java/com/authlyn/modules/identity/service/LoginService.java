@@ -17,6 +17,9 @@ import com.authlyn.modules.identity.domain.SignInMethod;
 import com.authlyn.modules.identity.domain.UserEntity;
 import com.authlyn.modules.identity.dto.LoginRequest;
 import com.authlyn.modules.identity.dto.LoginResponse;
+import com.authlyn.modules.identity.dto.MfaChallengeRequest;
+import com.authlyn.modules.identity.dto.SignInResponse;
+import com.authlyn.modules.identity.mfa.MfaChallengeService;
 import com.authlyn.modules.identity.repository.RefreshTokenJpaRepository;
 import com.authlyn.modules.identity.repository.SessionJpaRepository;
 import com.authlyn.modules.identity.repository.UserJpaRepository;
@@ -33,6 +36,7 @@ public class LoginService {
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenService jwtTokenService;
     private final AuthlynJwtProperties properties;
+    private final MfaChallengeService mfaChallenges;
     private volatile String dummyPasswordHash;
 
     public LoginService(UserJpaRepository userRepository,
@@ -40,13 +44,15 @@ public class LoginService {
                         RefreshTokenJpaRepository refreshTokenRepository,
                         PasswordEncoder passwordEncoder,
                         JwtTokenService jwtTokenService,
-                        AuthlynJwtProperties properties) {
+                        AuthlynJwtProperties properties,
+                        MfaChallengeService mfaChallenges) {
         this.userRepository = userRepository;
         this.sessionRepository = sessionRepository;
         this.refreshTokenRepository = refreshTokenRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtTokenService = jwtTokenService;
         this.properties = properties;
+        this.mfaChallenges = mfaChallenges;
     }
 
     /** A hash with the same cost as real ones, computed once, used when there is no real hash. */
@@ -80,13 +86,28 @@ public class LoginService {
         return user;
     }
 
+    /** Signs the user in, or asks for the second step when the user turned that on. */
     @Transactional
-    public LoginResponse login(LoginRequest request, String userAgent) {
+    public SignInResponse login(LoginRequest request, String userAgent) {
         UserEntity user = authenticate(request);
+        return mfaChallenges.isRequiredFor(user.getId())
+                ? mfaChallenges.start(user.getId(), SignInMethod.PASSWORD)
+                : startSession(user, SignInMethod.PASSWORD, false, userAgent);
+    }
+
+    /** The second step of {@link #login}, or of a social login. */
+    @Transactional
+    public LoginResponse completeMfa(MfaChallengeRequest request, String userAgent) {
+        MfaChallengeService.Passed passed = mfaChallenges.pass(request);
+        return startSession(passed.user(), passed.firstStep(), true, userAgent);
+    }
+
+    private LoginResponse startSession(UserEntity user, SignInMethod signInMethod, boolean multiFactor, String userAgent) {
         Instant now = Instant.now();
 
-        SessionEntity session = SessionEntity.start(user.getId(), userAgent, SignInMethod.PASSWORD,
+        SessionEntity session = SessionEntity.start(user.getId(), userAgent, signInMethod,
                 Duration.ofDays(properties.getRefreshTokenDays()));
+        session.setMultiFactor(multiFactor);
         sessionRepository.save(session);
 
         String rawToken = TokenUtil.generateOpaqueToken();

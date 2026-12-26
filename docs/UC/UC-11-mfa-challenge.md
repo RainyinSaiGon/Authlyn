@@ -17,7 +17,7 @@
 
 1. System redirects the user to `/auth/mfa` and presents the MFA challenge screen.
 2. User opens their authenticator app and reads the current 6-digit code.
-3. User enters the code into the 6-box OTP input.
+3. User enters the code into the code field.
 4. System validates the code against the stored TOTP secret (allows ±1 time-step drift).
 5. System marks the MFA step as satisfied.
 6. System creates a session record and issues access and refresh tokens.
@@ -25,15 +25,16 @@
 
 ## Alternative Flows
 
-- **Invalid code:** system rejects and increments the attempt counter; user may retry.
-- **Too many failed attempts:** system locks the sign-in attempt for a cool-down period and returns to sign-in.
+- **Invalid code:** system rejects it (`403`); user may retry.
+- **Too many failed attempts:** after 10 attempts in 15 minutes the system answers `429` until the window ends.
+- **More than 5 minutes since the password step:** system answers `401` and the user signs in again.
 - **User selects "Use a backup code":** flow continues at UC-12.
 
 ## Postconditions
 
 - MFA step satisfied.
 - Session and tokens issued.
-- Audit log entry written (`auth.mfa_verified`).
+- The session records that two steps were passed.
 
 ## Related APIs/Tasks
 

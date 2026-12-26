@@ -12,8 +12,11 @@ import org.springframework.web.server.ResponseStatusException;
 
 import com.authlyn.modules.identity.domain.RefreshTokenEntity;
 import com.authlyn.modules.identity.domain.SessionEntity;
+import com.authlyn.modules.identity.domain.SignInMethod;
 import com.authlyn.modules.identity.domain.UserEntity;
 import com.authlyn.modules.identity.dto.LoginResponse;
+import com.authlyn.modules.identity.dto.SignInResponse;
+import com.authlyn.modules.identity.mfa.MfaChallengeService;
 import com.authlyn.modules.identity.repository.RefreshTokenJpaRepository;
 import com.authlyn.modules.identity.repository.SessionJpaRepository;
 import com.authlyn.modules.identity.repository.UserJpaRepository;
@@ -28,13 +31,15 @@ import com.authlyn.shared.security.jwt.JwtTokenService;
  * {@code /api/public/auth/oauth/exchange} to receive tokens in a response body. Tokens therefore
  * never appear in URLs, browser history, proxy logs or {@code Referer} headers.
  *
- * <p>Redis holds only {@code userId:sessionId} under the SHA-256 of the code; the refresh token is
+ * <p>Redis holds only {@code userId:sessionId}, or a note that the second step is still needed, under the
+ * SHA-256 of the code; the refresh token is
  * minted at exchange time, so no token material is stored outside the database.
  */
 @Service
 public class OAuthLoginCodeService {
 
     static final Duration CODE_TTL = Duration.ofSeconds(60);
+    private static final String SECOND_STEP = "second-step";
     private static final String KEY_PREFIX = "authlyn:oauth:login-code:";
 
     private final StringRedisTemplate redisTemplate;
@@ -42,27 +47,39 @@ public class OAuthLoginCodeService {
     private final RefreshTokenJpaRepository refreshTokenRepository;
     private final UserJpaRepository userRepository;
     private final JwtTokenService jwtTokenService;
+    private final MfaChallengeService mfaChallenges;
 
     public OAuthLoginCodeService(StringRedisTemplate redisTemplate,
                                  SessionJpaRepository sessionRepository,
                                  RefreshTokenJpaRepository refreshTokenRepository,
                                  UserJpaRepository userRepository,
-                                 JwtTokenService jwtTokenService) {
+                                 JwtTokenService jwtTokenService,
+                                 MfaChallengeService mfaChallenges) {
         this.redisTemplate = redisTemplate;
         this.sessionRepository = sessionRepository;
         this.refreshTokenRepository = refreshTokenRepository;
         this.userRepository = userRepository;
         this.jwtTokenService = jwtTokenService;
+        this.mfaChallenges = mfaChallenges;
     }
 
     public String issueCode(UUID userId, UUID sessionId) {
+        return store(userId + ":" + sessionId);
+    }
+
+    /** For a user who turned on two-step sign-in: there is no session yet, and the exchange asks for the second step. */
+    public String issueCodeForSecondStep(UUID userId) {
+        return store(userId + ":" + SECOND_STEP);
+    }
+
+    private String store(String value) {
         String code = TokenUtil.generateOpaqueToken();
-        redisTemplate.opsForValue().set(key(code), userId + ":" + sessionId, CODE_TTL);
+        redisTemplate.opsForValue().set(key(code), value, CODE_TTL);
         return code;
     }
 
     @Transactional
-    public LoginResponse exchange(String code) {
+    public SignInResponse exchange(String code) {
         // GETDEL makes the code single-use even under concurrent exchange attempts.
         String value = redisTemplate.opsForValue().getAndDelete(key(code));
         if (value == null) {
@@ -74,6 +91,9 @@ public class OAuthLoginCodeService {
             throw invalidCode();
         }
         UUID userId = UUID.fromString(parts[0]);
+        if (SECOND_STEP.equals(parts[1])) {
+            return mfaChallenges.start(userId, SignInMethod.FEDERATED);
+        }
         UUID sessionId = UUID.fromString(parts[1]);
 
         Instant now = Instant.now();

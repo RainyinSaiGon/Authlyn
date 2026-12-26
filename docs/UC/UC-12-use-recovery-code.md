@@ -6,7 +6,7 @@
 
 ## Trigger
 
-- User selects "Use a backup code" during the MFA challenge step.
+- User selects "Use a recovery code" during the MFA challenge step.
 
 ## Preconditions
 
@@ -15,7 +15,7 @@
 
 ## Main Flow
 
-1. User selects "Use a backup code" on the MFA challenge screen.
+1. User selects "Use a recovery code" on the MFA challenge screen.
 2. System presents a recovery code input.
 3. User enters one of their saved recovery codes.
 4. System looks up the code hash and verifies it has not been used.
@@ -26,17 +26,17 @@
 ## Alternative Flows
 
 - **Invalid code:** system rejects and asks the user to try a different code.
-- **Already-used code:** system rejects with a specific message.
-- **Last remaining code consumed:** system sends a "generate new recovery codes" notification and prompts the user after sign-in.
-- **No codes remaining:** system informs the user and directs them to account recovery.
+- **Already-used code:** system rejects it the same way.
+- **Every used code:** system emails the user how many are left and how to get new ones.
+- **No phone and no codes left:** the user cannot sign in. An admin action for this is planned.
 
 ## Postconditions
 
 - Recovery code marked as consumed.
 - Session and tokens issued.
-- Audit log entry written (`auth.recovery_code_used`).
+- Audit log entry written (`mfa.recovery_code_used`).
 
 ## Related APIs/Tasks
 
-- APIs: `POST /api/public/auth/mfa/recovery`
+- APIs: `POST /api/public/auth/mfa/challenge` (the same endpoint as app codes)
 - Tasks: [03-01](../tasks/03-01-totp-mfa-and-recovery-codes.md)

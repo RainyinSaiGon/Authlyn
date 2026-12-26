@@ -1,0 +1,7 @@
+Two-step sign-in was just turned on for your Authlyn account. From now on, signing in also asks for a code from your authenticator app.
+
+Keep your recovery codes in a safe place. You need them if you lose your phone.
+
+If this wasn't you, someone else is signed in to your account. Reset your password now, which signs everyone out:
+
+{{frontendUrl}}/auth/forgot-password

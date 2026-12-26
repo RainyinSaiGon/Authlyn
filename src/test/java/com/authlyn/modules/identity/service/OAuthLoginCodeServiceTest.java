@@ -14,8 +14,11 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.authlyn.modules.identity.domain.SessionEntity;
+import com.authlyn.modules.identity.domain.SignInMethod;
 import com.authlyn.modules.identity.domain.UserEntity;
 import com.authlyn.modules.identity.dto.LoginResponse;
+import com.authlyn.modules.identity.dto.MfaChallengeResponse;
+import com.authlyn.modules.identity.mfa.MfaChallengeService;
 import com.authlyn.modules.identity.repository.RefreshTokenJpaRepository;
 import com.authlyn.modules.identity.repository.SessionJpaRepository;
 import com.authlyn.modules.identity.repository.UserJpaRepository;
@@ -42,6 +45,7 @@ class OAuthLoginCodeServiceTest {
     private RefreshTokenJpaRepository refreshTokenRepository;
     private UserJpaRepository userRepository;
     private JwtTokenService jwtTokenService;
+    private final MfaChallengeService mfaChallenges = mock(MfaChallengeService.class);
     private OAuthLoginCodeService service;
 
     private final UUID userId = UUID.randomUUID();
@@ -57,7 +61,8 @@ class OAuthLoginCodeServiceTest {
         refreshTokenRepository = mock(RefreshTokenJpaRepository.class);
         userRepository = mock(UserJpaRepository.class);
         jwtTokenService = mock(JwtTokenService.class);
-        service = new OAuthLoginCodeService(redis, sessionRepository, refreshTokenRepository, userRepository, jwtTokenService);
+        service = new OAuthLoginCodeService(redis, sessionRepository, refreshTokenRepository, userRepository, jwtTokenService,
+                mfaChallenges);
 
         UserEntity user = new UserEntity();
         user.setId(userId);
@@ -76,11 +81,25 @@ class OAuthLoginCodeServiceTest {
     }
 
     @Test
+    void testACodeForTheSecondStepLeadsToTheChallengeAndNoSession() {
+        MfaChallengeResponse challenge = new MfaChallengeResponse("mfa-token", Instant.now());
+        when(mfaChallenges.start(userId, SignInMethod.FEDERATED)).thenReturn(challenge);
+        ArgumentCaptor<String> stored = ArgumentCaptor.forClass(String.class);
+
+        String code = service.issueCodeForSecondStep(userId);
+        verify(valueOps).set(anyString(), stored.capture(), eq(OAuthLoginCodeService.CODE_TTL));
+        when(valueOps.getAndDelete(anyString())).thenReturn(stored.getValue());
+
+        assertEquals(challenge, service.exchange(code));
+        verify(refreshTokenRepository, never()).save(any());
+    }
+
+    @Test
     void testValidCodeIsExchangedForTokensOnce() {
         when(valueOps.getAndDelete(anyString())).thenReturn(userId + ":" + sessionId).thenReturn(null);
         when(sessionRepository.findById(sessionId)).thenReturn(Optional.of(activeSession()));
 
-        LoginResponse response = service.exchange("code");
+        LoginResponse response = (LoginResponse) service.exchange("code");
 
         assertEquals("access-token", response.accessToken());
         assertNotNull(response.refreshToken());

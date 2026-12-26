@@ -274,6 +274,8 @@ POST /api/auth/logout          -> LogoutService.logout
 POST /api/auth/logout-all      -> LogoutService.logoutAll
 POST /api/public/auth/password-reset/request -> PasswordResetService.requestReset
 POST /api/public/auth/password-reset/confirm -> PasswordResetService.confirmReset
+POST /api/public/auth/mfa/challenge -> LoginService.completeMfa
+     /api/auth/mfa/**          -> MfaEnrollmentService
 POST /api/auth/verify-email        -> EmailVerificationService.verify
 POST /api/auth/verify-email/resend -> EmailVerificationService.resend
 ```

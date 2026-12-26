@@ -3,7 +3,7 @@ import type {
   AdminAuditEvent, AdminOrganization, AdminPage, AdminRole, AdminSession, AdminStats, AdminUserDetail, AdminUserSummary, JwkSet,
   OAuthClient, RegisterOAuthClientRequest, UpdateOAuthClientRequest,
 } from '@/shared/types/admin';
-import type { AccountSession, AuthorizedApplication, ConsentDetails, CurrentUser, SecurityEvent, LoginResponse, RefreshResponse, SignupResponse } from '@/shared/types/auth';
+import type { AccountSession, AuthorizedApplication, ConsentDetails, CurrentUser, MfaStatus, SecurityEvent, LoginResponse, RefreshResponse, SignupResponse, TotpEnrollment } from '@/shared/types/auth';
 
 /** Fake backend for tests: happy paths for every identity and admin console endpoint. Override per test with `server.use`. */
 
@@ -45,6 +45,14 @@ export const authorizedApplications: AuthorizedApplication[] = [
     scopes: [consentDetails.requestedScopes[0]], grantedAt: '2026-12-20T04:00:00Z',
   },
 ];
+
+export const mfaOff: MfaStatus = { available: true, enabled: false, enabledAt: null, recoveryCodesLeft: 0 };
+export const mfaOn: MfaStatus = { available: true, enabled: true, enabledAt: '2026-12-26T04:00:00Z', recoveryCodesLeft: 8 };
+export const totpEnrollment: TotpEnrollment = {
+  secret: 'JBSWY3DPEHPK3PXP',
+  otpauthUri: 'otpauth://totp/Authlyn:maya.tran%40pagoda.dev?secret=JBSWY3DPEHPK3PXP&issuer=Authlyn',
+};
+export const recoveryCodes = ['aaaa-bbbb-cccc-dddd', 'eeee-ffff-gggg-hhhh'];
 
 export const signupResponse: SignupResponse = {
   userId: testUser.userId,
@@ -155,6 +163,8 @@ export const adminPage = <T>(items: T[], over: Partial<AdminPage<T>> = {}): Admi
 
 export const handlers = [
   http.post('*/api/public/auth/login', () => HttpResponse.json(loginResponse)),
+  http.post('*/api/public/auth/mfa/challenge', () => HttpResponse.json(loginResponse)),
+  http.post('*/api/public/auth/browser-session/mfa', () => new HttpResponse(null, { status: 204 })),
   http.post('*/api/public/auth/signup', () => HttpResponse.json(signupResponse, { status: 201 })),
   http.post('*/api/public/auth/refresh', () => HttpResponse.json(refreshResponse)),
   http.post('*/api/public/auth/password-reset/request', () => new HttpResponse(null, { status: 204 })),
@@ -172,6 +182,11 @@ export const handlers = [
   http.get('*/api/auth/sessions', () => HttpResponse.json(accountSessions)),
   http.delete('*/api/auth/sessions/:id', () => new HttpResponse(null, { status: 204 })),
   http.post('*/api/auth/password', () => new HttpResponse(null, { status: 204 })),
+  http.get('*/api/auth/mfa', () => HttpResponse.json(mfaOff)),
+  http.post('*/api/auth/mfa/totp/enroll', () => HttpResponse.json(totpEnrollment)),
+  http.post('*/api/auth/mfa/totp/confirm', () => HttpResponse.json({ recoveryCodes })),
+  http.post('*/api/auth/mfa/totp/disable', () => new HttpResponse(null, { status: 204 })),
+  http.post('*/api/auth/mfa/recovery-codes', () => HttpResponse.json({ recoveryCodes })),
   http.get('*/api/auth/security-events', () => HttpResponse.json(securityEvents)),
   http.post('*/api/auth/logout-others', () => new HttpResponse(null, { status: 204 })),
   http.post('*/api/auth/verify-email', () => new HttpResponse(null, { status: 204 })),

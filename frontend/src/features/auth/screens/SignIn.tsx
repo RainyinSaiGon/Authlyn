@@ -11,6 +11,7 @@ import { oauthApi } from '@/features/auth/api/oauthApi';
 import { socialLoginUrl } from '@/features/auth/api/socialLogin';
 import { FormAlert } from '@/features/auth/components/FormAlert';
 import { authErrorMessage, safeReturnPath } from '@/features/auth/errors';
+import { MFA_PATH, needsSecondStep, type MfaState } from '@/features/auth/mfa';
 import { resumeOAuthRequest, useOAuthRequest, withOAuthRequest } from '@/features/auth/oauthFlow';
 import { signInSchema, type SignInValues } from '@/features/auth/schemas';
 import { saveSession } from '@/features/auth/session';
@@ -31,15 +32,26 @@ export function SignIn() {
     defaultValues: { email: '', password: '' },
   });
 
+  const askForSecondStep = (mfaToken: string) => {
+    const state: MfaState = { mfaToken, from: returnTo };
+    navigate(withOAuthRequest(MFA_PATH, oauthRequest), { state });
+  };
+
   const onSubmit = async (values: SignInValues) => {
     setFormError(null);
     try {
       if (oauthRequest) {
-        await oauthApi.startBrowserSession(values);
-        resumeOAuthRequest(oauthRequest);
+        const challenge = await oauthApi.startBrowserSession(values);
+        if (challenge) askForSecondStep(challenge.mfaToken);
+        else resumeOAuthRequest(oauthRequest);
         return;
       }
-      saveSession(await authApi.login(values));
+      const result = await authApi.login(values);
+      if (needsSecondStep(result)) {
+        askForSecondStep(result.mfaToken);
+        return;
+      }
+      saveSession(result);
       navigate(safeReturnPath(returnTo), { replace: true });
     } catch (error) {
       // 401 never says whether the email exists.

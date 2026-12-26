@@ -1,0 +1,7 @@
+Two-step sign-in was just turned off for your Authlyn account. Signing in no longer asks for a code.
+
+If this was you, there is nothing to do.
+
+If it wasn't, reset your password now:
+
+{{frontendUrl}}/auth/forgot-password

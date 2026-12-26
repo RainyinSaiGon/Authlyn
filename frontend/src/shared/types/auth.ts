@@ -7,6 +7,34 @@ export type LoginResponse = {
   expiresAt: string;
 };
 
+/** The `202` answer to a sign-in when the user turned on two-step sign-in (§2.2A). */
+export type MfaChallenge = {
+  mfaToken: string;
+  expiresAt: string;
+};
+
+export type MfaChallengeRequest = {
+  mfaToken: string;
+  /** From the authenticator app, or a recovery code. */
+  code: string;
+};
+
+/** `GET /api/auth/mfa` (§2.11). */
+export type MfaStatus = {
+  /** False when the server has no key to encrypt secrets with. */
+  available: boolean;
+  enabled: boolean;
+  enabledAt: string | null;
+  recoveryCodesLeft: number;
+};
+
+/** `POST /api/auth/mfa/totp/enroll` (§2.11). */
+export type TotpEnrollment = {
+  secret: string;
+  /** The text of the QR code. */
+  otpauthUri: string;
+};
+
 /** `POST /api/public/auth/signup` (§2.1). */
 export type SignupResponse = {
   userId: string;

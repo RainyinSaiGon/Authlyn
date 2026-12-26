@@ -1,0 +1,9 @@
+Someone just used one of the recovery codes of your Authlyn account in place of the authenticator app. Unused codes left: {{left}}.
+
+If this was you, you can get new codes on your security page:
+
+{{frontendUrl}}/account/security
+
+If it wasn't, reset your password now:
+
+{{frontendUrl}}/auth/forgot-password

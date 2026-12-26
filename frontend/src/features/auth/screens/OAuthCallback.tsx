@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { AuthShell } from '@/components/layout/AuthShell';
 import { exchangeOAuthCode } from '@/features/auth/api/socialLogin';
+import { MFA_PATH, needsSecondStep, type MfaState } from '@/features/auth/mfa';
+import { useOAuthRequest, withOAuthRequest } from '@/features/auth/oauthFlow';
 import { saveSession } from '@/features/auth/session';
 
 const ERROR_MESSAGES: Record<string, string> = {
@@ -20,6 +22,7 @@ export function OAuthCallback() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const code = params.get('code');
+  const oauthRequest = useOAuthRequest();
   const redirectError = params.get('error') ?? (code ? null : 'missing_code');
   const [exchangeError, setExchangeError] = useState<string | null>(null);
   // The code is single-use; StrictMode runs effects twice in development.
@@ -30,12 +33,17 @@ export function OAuthCallback() {
     started.current = true;
 
     exchangeOAuthCode(code)
-      .then((session) => {
-        saveSession(session);
+      .then((result) => {
+        if (needsSecondStep(result)) {
+          const state: MfaState = { mfaToken: result.mfaToken };
+          navigate(withOAuthRequest(MFA_PATH, oauthRequest), { replace: true, state });
+          return;
+        }
+        saveSession(result);
         navigate(AFTER_SIGN_IN_PATH, { replace: true });
       })
       .catch(() => setExchangeError('exchange_failed'));
-  }, [code, redirectError, navigate]);
+  }, [code, redirectError, navigate, oauthRequest]);
 
   const errorKey = redirectError ?? exchangeError;
 

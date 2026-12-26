@@ -65,6 +65,17 @@ export const changePasswordSchema = z
     error: 'Passwords do not match',
   });
 
+/** Six digits from the app or a recovery code; the backend tells them apart. */
+export const mfaCodeSchema = z.object({
+  code: z.string().trim().min(1, { error: 'Enter a code' }).max(64, { error: 'That is too long for a code' }),
+});
+
+export const mfaPasswordSchema = z.object({
+  password: z.string().min(1, { error: 'Enter your password' }),
+});
+
+export type MfaCodeValues = z.infer<typeof mfaCodeSchema>;
+export type MfaPasswordValues = z.infer<typeof mfaPasswordSchema>;
 export type SignInValues = z.infer<typeof signInSchema>;
 export type SignUpValues = z.infer<typeof signUpSchema>;
 export type ForgotPasswordValues = z.infer<typeof forgotPasswordSchema>;

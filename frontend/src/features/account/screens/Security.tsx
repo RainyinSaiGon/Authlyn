@@ -2,6 +2,7 @@ import { useCallback } from 'react';
 import { AccountShell } from '@/components/layout/AccountShell';
 import { Button } from '@/components/ui/Button';
 import { ChangePasswordForm } from '@/features/account/components/ChangePasswordForm';
+import { TwoStepSection } from '@/features/account/components/TwoStepSection';
 import { accountApi } from '@/features/auth/api/accountApi';
 import { useCurrentUser } from '@/features/auth/hooks/useCurrentUser';
 import { describeUserAgent, formatDateTime } from '@/shared/format';
@@ -19,6 +20,10 @@ const EVENT_LABELS: Record<string, string> = {
   'user.email_verified': 'Email confirmed',
   'user.profile_updated': 'Profile updated',
   'user.platform_admin_granted': 'Made a platform admin',
+  'mfa.totp_enrolled': 'Two-step sign-in turned on',
+  'mfa.totp_removed': 'Two-step sign-in turned off',
+  'mfa.recovery_code_used': 'Recovery code used',
+  'mfa.recovery_codes_replaced': 'New recovery codes made',
 };
 
 export function Security() {
@@ -33,8 +38,7 @@ export function Security() {
         <span className="font-display italic text-mint font-normal">security</span>
       </h1>
 
-      <h2 className="text-[18px] font-semibold mt-0 mb-[14px]">Password</h2>
-      <PasswordSection onChanged={reload} />
+      <SignInSections onChanged={reload} />
 
       <h2 className="text-[18px] font-semibold mt-8 mb-[14px]">Recent security events</h2>
       {error !== undefined && (
@@ -74,7 +78,7 @@ export function Security() {
   );
 }
 
-function PasswordSection({ onChanged }: { onChanged: () => void }) {
+function SignInSections({ onChanged }: { onChanged: () => void }) {
   const current = useCurrentUser();
   if (current.status === 'loading') return <p className="text-fg-3 text-[13px]">Loading…</p>;
   if (current.status === 'error') {
@@ -84,12 +88,17 @@ function PasswordSection({ onChanged }: { onChanged: () => void }) {
       </p>
     );
   }
-  if (!current.user.hasPassword) {
-    return (
-      <p className="glass p-6 m-0 text-fg-2 text-[13.5px]">
-        Your account has no password. You sign in with Google or GitHub.
-      </p>
-    );
-  }
-  return <ChangePasswordForm onChanged={onChanged} />;
+  const { hasPassword } = current.user;
+  return (
+    <>
+      <h2 className="text-[18px] font-semibold mt-0 mb-[14px]">Password</h2>
+      {hasPassword ? <ChangePasswordForm onChanged={onChanged} /> : (
+        <p className="glass p-6 m-0 text-fg-2 text-[13.5px]">
+          Your account has no password. You sign in with Google or GitHub.
+        </p>
+      )}
+      <h2 className="text-[18px] font-semibold mt-8 mb-[14px]">Two-step sign-in</h2>
+      <TwoStepSection hasPassword={hasPassword} onChanged={onChanged} />
+    </>
+  );
 }

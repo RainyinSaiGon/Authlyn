@@ -6,7 +6,7 @@
 
 ## Trigger
 
-- User clicks "Remove" on the Two-step authentication card in Account > Security.
+- User clicks "Turn off" on the Two-step authentication card in Account > Security.
 
 ## Preconditions
 
@@ -15,8 +15,8 @@
 
 ## Main Flow
 
-1. User clicks "Remove" on the Two-step authentication card.
-2. System requires the user to enter a current TOTP code to confirm the removal.
+1. User clicks "Turn off" on the Two-step authentication card.
+2. System requires the user to enter a current TOTP code or a recovery code to confirm the removal.
 3. User enters the TOTP code.
 4. System validates the code.
 5. System disables the TOTP factor and deletes the stored secret.
@@ -26,7 +26,7 @@
 ## Alternative Flows
 
 - **Incorrect TOTP code:** system rejects the removal request and asks to try again.
-- **Platform MFA policy enforced:** if the org or platform requires MFA, system rejects removal with an explanation.
+- **Platform MFA policy enforced (not built):** if the org or platform requires MFA, system rejects removal with an explanation.
 
 ## Postconditions
 
@@ -37,5 +37,5 @@
 
 ## Related APIs/Tasks
 
-- APIs: `DELETE /api/auth/mfa/totp`
+- APIs: `POST /api/auth/mfa/totp/disable`
 - Tasks: [03-01](../tasks/03-01-totp-mfa-and-recovery-codes.md)

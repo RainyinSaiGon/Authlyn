@@ -17,6 +17,8 @@ This document captures security posture and implemented controls for Authlyn.
 | Reuse detection | Presenting a rotated token triggers full session-family revocation + Redis blacklist | `RefreshService` — `replaced_by_token_id` chain |
 | Session blacklist | Redis TTL-keyed markers; checked on every authenticated request | `RedisSessionStateService`, `JwtSessionStateValidator` |
 | Access token validation | RS256 signature + issuer + exp + Redis session state (delegating validator) | `SecurityConfig.jwtDecoder` |
+| Two-step sign-in | Optional TOTP code (RFC 6238, ±30 s) after a password or social sign-in; no session or cookie exists before it. Every code works once; 10 attempts per 15 minutes per user | `modules.identity.mfa` |
+| MFA secrets | AES-GCM with `AUTHLYN_MFA_ENCRYPTION_KEY`; recovery codes are stored as SHA-256 of 80 random bits | `TotpSecretCipher`, `MfaEnrollmentService` |
 | OAuth2 social login | Provider identity linked via `IdentityEntity`; local session + JWT issued after OAuth2 success | `OAuth2LoginSuccessHandler` |
 
 ### Key Management
@@ -68,6 +70,14 @@ An attacker who intercepts a single refresh token cannot persist access:
 - Changing a password needs the current one, so a stolen session alone cannot take over the account. Guesses are limited to 10 per 15 minutes for each user.
 - A change revokes every other session and any unused reset link, and emails the user.
 
+### Two-Step Sign-In Abuse
+
+- Turning it on needs the password. Turning it off, or getting new recovery codes, needs a code, so a stolen session alone cannot do either.
+- The user gets an email when it is turned on or off and when a recovery code is used.
+- An account without a password can turn it on without proving again who is there.
+- Resetting the password does not turn it off. A user who lost both phone and recovery codes is locked out; an admin action for that is planned.
+- Losing or changing the encryption key makes every enrolled app useless. Recovery codes keep working.
+
 ### Email Verification Abuse
 
 - Confirming a link requires being signed in to the account it was sent for. The owner of an address cannot be tricked into verifying an account that someone else created with it. This matters because social login links to an existing account only when its email is verified.
@@ -94,5 +104,7 @@ An attacker who intercepts a single refresh token cannot persist access:
 - `audit_logs` table exists in schema with `actor_user_id`, `event_type`, `ip_address`, `details JSONB`. `AuditLogService` writes it in the caller's transaction; event types are listed in api-endpoints.md section 6A.8. `ip_address` and `user_agent` are not filled in yet.
 - Redis session-state keys follow the pattern `authlyn:session:revoked:{sessionId}` with TTL matching the session's `expires_at`.
 - `authlyn:application-access:ended:{userId}:{clientId}` holds the time (epoch seconds) at which the user withdrew an application's access. Older access tokens of that application are refused. TTL: the access token lifetime plus one minute.
+- `authlyn:mfa:challenge:{sha256(token)}` holds a sign-in that waits for its second step (user and first method). TTL: 5 minutes.
+- `authlyn:ratelimit:login:mfa:{userId}` counts attempts at codes. TTL: 15 minutes.
 - `authlyn:token:denied:{jti}` marks one access token of an application that was revoked early. TTL: the rest of its lifetime plus one minute.
 - Actuator exposes `health`, `info`, and `prometheus` endpoints.

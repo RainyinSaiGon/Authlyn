@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
@@ -26,6 +27,7 @@ import org.springframework.security.oauth2.server.authorization.token.OAuth2Toke
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
+import com.authlyn.modules.identity.domain.SessionEntity;
 import com.authlyn.modules.identity.domain.UserEntity;
 import com.authlyn.modules.identity.repository.OAuthClientRepository;
 import com.authlyn.shared.security.TokenUtil;
@@ -85,8 +87,9 @@ class ApplicationTokenGenerator implements OAuth2TokenGenerator<OAuth2Token> {
 
         JwtClaimsSet.Builder claims = context.getClaims();
         claims.claim("sid", signedIn.session().getId().toString());
-        if (signedIn.session().getSignInMethod() != null) {
-            claims.claim("amr", new ArrayList<>(Set.of(signedIn.session().getSignInMethod().value())));
+        List<String> methods = methodsOf(signedIn.session());
+        if (!methods.isEmpty()) {
+            claims.claim("amr", methods);
         }
         if (OAuth2TokenType.ACCESS_TOKEN.equals(context.getTokenType())) {
             String clientId = context.getRegisteredClient().getClientId();
@@ -96,6 +99,18 @@ class ApplicationTokenGenerator implements OAuth2TokenGenerator<OAuth2Token> {
             claims.claim(IdTokenClaimNames.AUTH_TIME, Date.from(signedIn.session().getCreatedAt()));
             profileClaims(signedIn.user(), scopes).forEach(claims::claim);
         }
+    }
+
+    /** How the user signed in, for the {@code amr} claim (RFC 8176). */
+    private static List<String> methodsOf(SessionEntity session) {
+        List<String> methods = new ArrayList<>();
+        if (session.getSignInMethod() != null) {
+            methods.add(session.getSignInMethod().value());
+        }
+        if (session.isMultiFactor()) {
+            methods.add("mfa");
+        }
+        return methods;
     }
 
     private void addAudience(JwtClaimsSet.Builder claims, String clientId) {

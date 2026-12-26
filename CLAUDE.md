@@ -73,6 +73,7 @@ New features belong in `modules.<domain>`. Cross-cutting concerns (security, con
 - **`JwtTokenService`** — issues access tokens for Authlyn's own frontend (`aud` = `authlyn-api`, `client_id` = `authlyn-web`, `scope`, `sid`). `SecurityConfig` refuses tokens without that `aud`, and closes every endpoint to other applications unless it checks a scope, as `/api/orgs/**` and `/api/admin/**` do
 - **`PasswordResetService`** — issues one-time password reset tokens, emails the link, and revokes active sessions on confirmation
 - **`PasswordChangeService`** — changes a signed-in user's password, keeps the current session and revokes the others
+- **`modules.identity.mfa`** — optional two-step sign-in with an authenticator app and recovery codes. Every first step (password, social, browser session) answers `202` with an `mfaToken` instead of a session when the user turned it on; `MfaChallengeService` and `SecondFactorService` check the second. Needs `AUTHLYN_MFA_ENCRYPTION_KEY`; without it nobody can turn it on
 - **`EmailVerificationService`** — emails a link at signup; confirming it needs a signed-in session for the same account (see `docs/architecture/security.md`)
 - **`SmtpMailService`** — renders `src/main/resources/mail/*.txt` and sends in the background after the transaction commits; a failed send is only logged
 - **`RsaKeyService`** — loads RSA keys from inline PEM, file path, or classpath; fails startup if none is configured, unless `AUTHLYN_JWT_ALLOW_EPHEMERAL_KEY=true` (local dev/tests) allows a random per-process key
@@ -99,7 +100,7 @@ New features belong in `modules.<domain>`. Cross-cutting concerns (security, con
 - `features/auth/` — the auth core: `api/authApi.ts` (public endpoints), `api/accountApi.ts` (bearer endpoints, `signOut`), `authorizedRequest.ts` (bearer + single-flight silent refresh, cross-tab Web Lock so a refresh token is never replayed), `session.ts` (localStorage session store, `useSession()` via `useSyncExternalStore`), `schemas.ts` (zod; `PASSWORD_RULES` mirrors the backend `StrongPasswordValidator`)
 - `features/auth/oauthFlow.ts` — sign-in on the way to another application: `?flow=oauth&request=…` on the sign-in and sign-up pages. There they start a browser session instead of storing tokens, then go back to `/oauth2/authorize`
 - Forms use react-hook-form + zod through `components/form/FormTextField`; form-level errors use `FormAlert` (`role="alert"`)
-- Sign in, sign up, forgot/reset password, verify email, the OAuth callback, the OAuth consent, error and signed-out pages and the account Profile, Security, Sessions and Connected apps screens talk to the backend; so do the admin Overview, Users, User detail, Sessions, Organizations, Roles, Audit Log, JWKS and Applications screens (`features/admin/api/adminApi.ts`, `components/AdminList.tsx`; data loads through `shared/hooks/useResource.ts`). The other screens are still static mockups; they pass `sampleData` to `AdminShell` or `AccountShell`, which labels them. Drop it when you connect one. Tokens live in `localStorage` until the planned BFF moves them into HttpOnly cookies
+- Sign in, the two-step code page, sign up, forgot/reset password, verify email, the OAuth callback, the OAuth consent, error and signed-out pages and the account Profile, Security, Sessions and Connected apps screens talk to the backend; so do the admin Overview, Users, User detail, Sessions, Organizations, Roles, Audit Log, JWKS and Applications screens (`features/admin/api/adminApi.ts`, `components/AdminList.tsx`; data loads through `shared/hooks/useResource.ts`). The other screens are still static mockups; they pass `sampleData` to `AdminShell` or `AccountShell`, which labels them. Drop it when you connect one. Tokens live in `localStorage` until the planned BFF moves them into HttpOnly cookies
 - `shared/config/env.ts` — normalizes `VITE_API_BASE_URL` (trailing-slash handling)
 - `shared/types/` — TypeScript contracts shared across features
 - Path alias `@` resolves to `./src` (e.g., `@/features/auth`)
@@ -111,6 +112,7 @@ New features belong in `modules.<domain>`. Cross-cutting concerns (security, con
 - **Test method naming**: `test{Scenario}{ExpectedOutcome}` (e.g., `testGeneratesAnEphemeralKeyWhenNothingIsConfigured`)
 - Unit tests use H2 in-memory DB; prefer self-contained H2-backed integration tests when possible, and use Testcontainers only when the external dependency is the thing under test
 - Password-reset tests use the stubbed mail service and the H2-backed integration path; no external SMTP server is required
+- MockMvc never makes the server's second trip to the error page. Check error statuses that must reach the browser on a real port, as `PublicErrorStatusIntegrationTest` does
 - Test packages mirror production packages exactly
 - Class names are explicit and long: `PublicMetaController`, `SignupRequest`, `RsaKeyService`
 

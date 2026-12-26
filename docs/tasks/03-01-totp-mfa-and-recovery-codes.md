@@ -20,27 +20,28 @@ Implement TOTP-based MFA enrollment, verification, and recovery code support.
 
 ### Backend
 
-- [ ] Add MFA factor persistence
-- [ ] Add TOTP enrollment and verification endpoints
-- [ ] Add recovery code generation and consumption
+- [x] Add MFA factor persistence
+- [x] Add TOTP enrollment and verification endpoints
+- [x] Add recovery code generation and consumption
+- [ ] Let a platform admin turn it off for a user who lost phone and recovery codes
 
 ### Frontend
 
-- [ ] Plan MFA setup and challenge contracts
+- [x] Set-up on the account Security page and the code page during sign-in
 
 ### Tests
 
-- [ ] TOTP enrollment tests
-- [ ] TOTP verification tests
-- [ ] Recovery code tests
+- [x] TOTP enrollment tests
+- [x] TOTP verification tests
+- [x] Recovery code tests
 
 ---
 
 ## Completion Criteria
 
-- [ ] Users can enroll in TOTP MFA
-- [ ] Users can complete MFA challenges
-- [ ] Recovery codes work safely
+- [x] Users can enroll in TOTP MFA
+- [x] Users can complete MFA challenges
+- [x] Recovery codes work safely
 
 ---
 
