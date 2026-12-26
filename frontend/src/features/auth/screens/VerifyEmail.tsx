@@ -94,7 +94,7 @@ function CheckInbox() {
       centered
     >
       <div aria-busy={current.status === 'loading'} className="p-[18px] rounded-md text-center border border-dashed border-border">
-        <Icon name="mail" size={32} className="text-accent" />
+        <Icon name="mail" size={32} className="text-accent mx-auto" />
         <div className="mt-3 font-mono text-[13px] text-fg-bright break-all">{user?.email ?? 'Your email address'}</div>
         <div className="mt-[6px] text-fg-3 text-[12px]">The link expires after 24 hours</div>
       </div>
