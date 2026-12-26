@@ -397,7 +397,7 @@ class AuthorizationServerIntegrationTest {
         token(form).andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("invalid_grant"));
 
         String secret = register("server", OAuthClientType.CONFIDENTIAL, true, List.of("openid"));
-        mockMvc.perform(form(Map.of("grant_type", "client_credentials")).with(basic("server", secret)))
+        mockMvc.perform(form(Map.of("grant_type", "password")).with(basic("server", secret)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("unsupported_grant_type"));
     }
@@ -412,6 +412,7 @@ class AuthorizationServerIntegrationTest {
         refresh(tokens, "acme").andExpect(status().isBadRequest());
         mockMvc.perform(get("/userinfo").header(HttpHeaders.AUTHORIZATION, bearer(tokens)))
                 .andExpect(status().isUnauthorized());
+        verify(redisSessionStateService).denyToken(eq(decode(tokens, "access_token").getId()), any());
     }
 
     @Test
@@ -433,6 +434,7 @@ class AuthorizationServerIntegrationTest {
         refresh(fourth, "acme").andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("invalid_grant"));
         assertEquals(1, auditLogs.findAll().stream()
                 .filter(event -> "oauth.refresh_reuse_detected".equals(event.getEventType())).count());
+        verify(redisSessionStateService).denyToken(eq(decode(fourth, "access_token").getId()), any());
     }
 
     @Test
@@ -557,6 +559,185 @@ class AuthorizationServerIntegrationTest {
         mockMvc.perform(get("/api/me").header(HttpHeaders.AUTHORIZATION, ownToken(EMAIL))).andExpect(status().isOk());
     }
 
+    // ----- Signing out -----
+
+    @Test
+    void testAnApplicationSignsItsUserOutWithAnyOfItsIdTokens() throws Exception {
+        allowSignOutTo("https://acme.example/bye");
+        Cookie cookie = signIn();
+        JsonNode first = exchange(codeFrom(cookie, Map.of("scope", "openid offline_access")));
+        JsonNode second = body(refresh(first, "acme").andExpect(status().isOk()));
+
+        MockHttpServletResponse response = signOut(cookie, Map.of("id_token_hint", first.get("id_token").asString(),
+                "post_logout_redirect_uri", "https://acme.example/bye", "state", "a b"));
+
+        assertEquals("https://acme.example/bye?state=a%20b", response.getRedirectedUrl());
+        assertTrue(response.getHeader(HttpHeaders.SET_COOKIE).contains("Max-Age=0"));
+        assertNotNull(sessions.findAll().getFirst().getRevokedAt());
+        refresh(second, "acme").andExpect(status().isBadRequest());
+        // Asking again changes nothing, and says nothing about the session.
+        assertEquals(FRONTEND + "/oauth/signed-out",
+                signOut(null, Map.of("id_token_hint", second.get("id_token").asString())).getRedirectedUrl());
+    }
+
+    @Test
+    void testSigningOutLeavesAnotherUsersSignInAlone() throws Exception {
+        addUser("eve@example.com");
+        JsonNode tokens = tokensFor("openid");
+        Cookie eve = signIn("eve@example.com");
+
+        MockHttpServletResponse response = signOut(eve, Map.of("id_token_hint", tokens.get("id_token").asString()));
+
+        assertNull(response.getHeader(HttpHeaders.SET_COOKIE));
+        assertTrue(redirectOf(mockMvc.perform(get(authorizeUri(Map.of())).cookie(eve))).contains("/oauth/consent"));
+        mockMvc.perform(get("/userinfo").header(HttpHeaders.AUTHORIZATION, bearer(tokens)))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void testRefusesToSignOutOnAnythingButItsOwnIdToken() throws Exception {
+        JsonNode tokens = tokensFor("openid");
+        String idToken = tokens.get("id_token").asString();
+        String error = FRONTEND + "/oauth/error?error=invalid_logout_request";
+
+        for (Map<String, String> bad : List.of(
+                Map.of("state", "s"),
+                Map.of("id_token_hint", "nonsense"),
+                Map.of("id_token_hint", idToken.substring(0, idToken.length() - 8) + "AAAAAAAA"),
+                Map.of("id_token_hint", tokens.get("access_token").asString()),
+                Map.of("id_token_hint", ownToken(EMAIL).substring("Bearer ".length())),
+                Map.of("id_token_hint", idToken, "client_id", "other"),
+                Map.of("id_token_hint", idToken, "post_logout_redirect_uri", "https://evil.example/"))) {
+            assertEquals(error, signOut(null, bad).getRedirectedUrl(), bad.toString());
+        }
+        assertTrue(sessions.findAll().stream().allMatch(session -> session.getRevokedAt() == null));
+    }
+
+    // ----- Ending and checking one token -----
+
+    @Test
+    void testRevokingARefreshTokenEndsTheApplicationsAccess() throws Exception {
+        JsonNode tokens = tokensFor("openid offline_access");
+
+        revoke(tokens.get("refresh_token").asString(), "acme").andExpect(status().isOk());
+
+        refresh(tokens, "acme").andExpect(status().isBadRequest());
+        mockMvc.perform(get("/userinfo").header(HttpHeaders.AUTHORIZATION, bearer(tokens)))
+                .andExpect(status().isUnauthorized());
+        verify(redisSessionStateService).denyToken(eq(decode(tokens, "access_token").getId()), any());
+        revoke("unknown", "acme").andExpect(status().isOk());
+    }
+
+    @Test
+    void testRevokingAnAccessTokenKeepsTheRefreshToken() throws Exception {
+        JsonNode tokens = tokensFor("openid offline_access");
+
+        revoke(tokens.get("access_token").asString(), "acme").andExpect(status().isOk());
+
+        verify(redisSessionStateService).denyToken(eq(decode(tokens, "access_token").getId()), any());
+        refresh(tokens, "acme").andExpect(status().isOk());
+    }
+
+    @Test
+    void testOnlyTheApplicationItselfCanRevokeItsTokens() throws Exception {
+        register("other", OAuthClientType.PUBLIC, false, List.of("openid"));
+        register("server", OAuthClientType.CONFIDENTIAL, true, List.of("openid"));
+        JsonNode tokens = tokensFor("openid offline_access");
+        String token = tokens.get("refresh_token").asString();
+
+        revoke(token, "other").andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("invalid_client"));
+        // An application with a secret has to use it.
+        revoke(token, "server").andExpect(status().isUnauthorized()).andExpect(jsonPath("$.error").value("invalid_client"));
+        mockMvc.perform(post("/oauth2/revoke").param("token", token)).andExpect(status().isUnauthorized());
+
+        refresh(tokens, "acme").andExpect(status().isOk());
+    }
+
+    @Test
+    void testTellsAServerWhatATokenIsWorth() throws Exception {
+        String secret = register("server", OAuthClientType.CONFIDENTIAL, true, List.of("openid"));
+        JsonNode tokens = tokensFor("openid orgs:read");
+        String token = tokens.get("access_token").asString();
+
+        introspect(token, secret).andExpect(jsonPath("$.active").value(true))
+                .andExpect(jsonPath("$.sub").value(userId.toString()))
+                .andExpect(jsonPath("$.client_id").value("acme"))
+                .andExpect(jsonPath("$.scope").value("openid orgs:read"))
+                .andExpect(jsonPath("$.aud").value("authlyn-api"))
+                .andExpect(jsonPath("$.sid").exists())
+                .andExpect(jsonPath("$.exp").isNumber());
+        introspect("unknown", secret).andExpect(content().json("{\"active\":false}"));
+        // Without a secret, nobody gets an answer.
+        mockMvc.perform(post("/oauth2/introspect").param("token", token).param("client_id", "acme"))
+                .andExpect(status().isUnauthorized());
+
+        logoutService.logoutAll(userId);
+        introspect(token, secret).andExpect(jsonPath("$.active").value(false)).andExpect(jsonPath("$.sub").doesNotExist());
+    }
+
+    @Test
+    void testADisabledApplicationsTokensAreWorthNothing() throws Exception {
+        String secret = register("server", OAuthClientType.CONFIDENTIAL, true, List.of("openid"));
+        JsonNode tokens = tokensFor("openid");
+        disable("acme");
+
+        introspect(tokens.get("access_token").asString(), secret).andExpect(jsonPath("$.active").value(false));
+        mockMvc.perform(get("/userinfo").header(HttpHeaders.AUTHORIZATION, bearer(tokens)))
+                .andExpect(status().isUnauthorized());
+    }
+
+    // ----- Services -----
+
+    @Test
+    void testAServiceGetsATokenOfItsOwnThatReachesNoUsersData() throws Exception {
+        String secret = register("server", OAuthClientType.CONFIDENTIAL, true, List.of("openid"));
+        Map<String, String> asService = Map.of("grant_type", "client_credentials");
+
+        JsonNode tokens = body(mockMvc.perform(form(asService).with(basic("server", secret))).andExpect(status().isOk()));
+
+        assertNull(tokens.get("refresh_token"));
+        assertNull(tokens.get("id_token"));
+        Jwt access = decode(tokens, "access_token");
+        assertEquals("server", access.getSubject());
+        assertEquals("server", access.getClaimAsString("client_id"));
+        assertEquals(List.of("authlyn-api"), access.getAudience());
+        assertNull(access.getClaim("sid"));
+        assertNull(access.getClaim("scope"));
+        for (String path : List.of("/api/me", "/api/orgs", "/api/admin/stats", "/api/auth/sessions")) {
+            mockMvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, bearer(tokens))).andExpect(status().isForbidden());
+        }
+        introspect(tokens.get("access_token").asString(), secret).andExpect(jsonPath("$.active").value(true))
+                .andExpect(jsonPath("$.sub").value("server"));
+
+        mockMvc.perform(post("/oauth2/revoke").param("token", tokens.get("access_token").asString())
+                .with(basic("server", secret))).andExpect(status().isOk());
+        introspect(tokens.get("access_token").asString(), secret).andExpect(jsonPath("$.active").value(false));
+        verify(redisSessionStateService).denyToken(eq(access.getId()), any());
+    }
+
+    @Test
+    void testRefusesServiceTokensForScopesOrApplicationsThatNeedAUser() throws Exception {
+        String secret = register("server", OAuthClientType.CONFIDENTIAL, true, List.of("openid", "orgs:read"));
+        String website = register("website", OAuthClientType.CONFIDENTIAL, false, List.of("openid", "offline_access"));
+
+        for (String scope : List.of("openid", "orgs:read")) {
+            mockMvc.perform(form(Map.of("grant_type", "client_credentials", "scope", scope)).with(basic("server", secret)))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("invalid_scope"));
+        }
+        mockMvc.perform(form(Map.of("grant_type", "client_credentials")).with(basic("website", website)))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("unauthorized_client"));
+        token(Map.of("grant_type", "client_credentials", "client_id", "acme")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void testRefusesARevokedTokenAtTheApi() throws Exception {
+        JsonNode tokens = tokensFor("openid orgs:read");
+        when(redisSessionStateService.isTokenDenied(decode(tokens, "access_token").getId())).thenReturn(true);
+
+        mockMvc.perform(get("/api/orgs").header(HttpHeaders.AUTHORIZATION, bearer(tokens)))
+                .andExpect(status().isUnauthorized());
+    }
+
     // ----- Discovery -----
 
     @Test
@@ -566,14 +747,19 @@ class AuthorizationServerIntegrationTest {
                     .andExpect(jsonPath("$.issuer").value("http://localhost:8080"))
                     .andExpect(jsonPath("$.authorization_endpoint").value("http://localhost:8080/oauth2/authorize"))
                     .andExpect(jsonPath("$.jwks_uri").value("http://localhost:8080/.well-known/jwks.json"))
-                    .andExpect(jsonPath("$.grant_types_supported", contains("authorization_code", "refresh_token")))
+                    .andExpect(jsonPath("$.grant_types_supported", contains("authorization_code", "refresh_token", "client_credentials")))
+                    .andExpect(jsonPath("$.revocation_endpoint").value("http://localhost:8080/oauth2/revoke"))
+                    .andExpect(jsonPath("$.introspection_endpoint").value("http://localhost:8080/oauth2/introspect"))
+                    .andExpect(jsonPath("$.introspection_endpoint_auth_methods_supported",
+                            contains("client_secret_basic", "client_secret_post")))
                     .andExpect(jsonPath("$.code_challenge_methods_supported", contains("S256")))
                     .andExpect(jsonPath("$.scopes_supported", hasItem("orgs:read")))
-                    .andExpect(content().string(not(containsString("introspect"))))
-                    .andExpect(content().string(not(containsString("revo"))))
-                    .andExpect(content().string(not(containsString("logout"))));
+                    .andExpect(content().string(not(containsString("device"))))
+                    .andExpect(content().string(not(containsString("registration"))));
         }
-        for (String path : List.of("/oauth2/introspect", "/oauth2/revoke", "/connect/logout")) {
+        mockMvc.perform(get("/.well-known/openid-configuration"))
+                .andExpect(jsonPath("$.end_session_endpoint").value("http://localhost:8080/connect/logout"));
+        for (String path : List.of("/oauth2/device_authorization", "/connect/register", "/oauth2/par")) {
             int status = mockMvc.perform(post(path)).andReturn().getResponse().getStatus();
             assertTrue(status == 401 || status == 404, path + " gave " + status);
         }
@@ -612,6 +798,27 @@ class AuthorizationServerIntegrationTest {
         UserEntity user = users.findById(userId).orElseThrow();
         user.setPlatformRole(role);
         users.save(user);
+    }
+
+    private void allowSignOutTo(String uri) {
+        clientService.update(userId, "acme",
+                new UpdateOAuthClientRequest(null, null, List.of(uri), null, null, null, null));
+    }
+
+    private MockHttpServletResponse signOut(Cookie cookie, Map<String, String> parameters) throws Exception {
+        MockHttpServletRequestBuilder request = get("/connect/logout");
+        parameters.forEach(request::queryParam);
+        return mockMvc.perform(cookie == null ? request : request.cookie(cookie))
+                .andExpect(status().is3xxRedirection()).andReturn().getResponse();
+    }
+
+    private ResultActions revoke(String token, String clientId) throws Exception {
+        return mockMvc.perform(post("/oauth2/revoke").param("token", token).param("client_id", clientId));
+    }
+
+    private ResultActions introspect(String token, String secret) throws Exception {
+        return mockMvc.perform(post("/oauth2/introspect").param("token", token).with(basic("server", secret)))
+                .andExpect(status().isOk());
     }
 
     private void addUser(String email) {

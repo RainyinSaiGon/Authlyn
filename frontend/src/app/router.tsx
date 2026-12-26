@@ -12,6 +12,7 @@ import { OAuthCallback }   from '@/features/auth/screens/OAuthCallback';
 
 import { Consent }         from '@/features/auth/screens/Consent';
 import { OAuthError }      from '@/features/auth/screens/OAuthError';
+import { SignedOut }       from '@/features/auth/screens/SignedOut';
 
 import { Landing }  from '@/features/marketing/screens/Landing';
 import { Pricing }  from '@/features/marketing/screens/Pricing';
@@ -71,6 +72,7 @@ export const routes: RouteObject[] = [
   { path: '/oauth/callback',       element: <OAuthCallback /> },
   { path: '/oauth/consent',        element: <Consent /> },
   { path: '/oauth/error',          element: <OAuthError /> },
+  { path: '/oauth/signed-out',     element: <SignedOut /> },
 
   // Account (gated)
   { path: '/account/profile',  element: <RequireAuth><Profile /></RequireAuth> },

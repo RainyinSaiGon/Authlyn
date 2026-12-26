@@ -75,4 +75,10 @@ describe('OAuthError', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(/may not be registered here/i);
     expect(screen.queryByText(/555/)).not.toBeInTheDocument();
   });
+
+  it('says that signing out failed', () => {
+    render(<MemoryRouter initialEntries={['/oauth/error?error=invalid_logout_request']}><OAuthError /></MemoryRouter>);
+    expect(screen.getByRole('heading', { name: "Can't sign you out" })).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(/may still be signed in/i);
+  });
 });

@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 
+import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
 import org.springframework.security.oauth2.core.OAuth2RefreshToken;
@@ -68,6 +69,12 @@ class ApplicationTokenGenerator implements OAuth2TokenGenerator<OAuth2Token> {
     }
 
     private void addClaims(JwtEncodingContext context) {
+        if (AuthorizationGrantType.CLIENT_CREDENTIALS.equals(context.getAuthorizationGrantType())) {
+            // The service acts for itself: Spring makes it the subject, and there is no user or session.
+            addAudience(context.getClaims(), context.getRegisteredClient().getClientId());
+            context.getClaims().claims(claims -> claims.remove(OAuth2ParameterNames.SCOPE));
+            return;
+        }
         SignedInUser signedIn = signedInUsers.get(context.getPrincipal());
         Set<String> scopes = context.getAuthorizedScopes();
         // Both can have changed since the user signed in.
@@ -83,13 +90,17 @@ class ApplicationTokenGenerator implements OAuth2TokenGenerator<OAuth2Token> {
         }
         if (OAuth2TokenType.ACCESS_TOKEN.equals(context.getTokenType())) {
             String clientId = context.getRegisteredClient().getClientId();
-            claims.audience(new ArrayList<>(clients.findByClientId(clientId).orElseThrow().audiences()));
-            claims.claim(OAuth2ParameterNames.CLIENT_ID, clientId);
+            addAudience(claims, clientId);
             claims.claim(OAuth2ParameterNames.SCOPE, String.join(" ", new TreeSet<>(scopes)));
         } else {
             claims.claim(IdTokenClaimNames.AUTH_TIME, Date.from(signedIn.session().getCreatedAt()));
             profileClaims(signedIn.user(), scopes).forEach(claims::claim);
         }
+    }
+
+    private void addAudience(JwtClaimsSet.Builder claims, String clientId) {
+        claims.audience(new ArrayList<>(clients.findByClientId(clientId).orElseThrow().audiences()));
+        claims.claim(OAuth2ParameterNames.CLIENT_ID, clientId);
     }
 
     /** What the ID token and {@code /userinfo} say about the user. Authlyn has no picture, locale or time zone. */

@@ -746,19 +746,19 @@ Each row is written in the same transaction as the action. Sign-ins are not audi
 
 ## 7. OAuth 2.1 / OpenID Connect Authorization Server (Phase 2)
 
-> **Status:** signing users in to applications is **implemented**: 7.1 to 7.4, 7.7 and 7.9 to 7.12. **Not built yet:** revocation (7.5), introspection (7.6), logout (7.8), `client_credentials`, the `organization` parameter and 7.13. Discovery lists only what works. Design, scope decisions and the token model are in [oidc-authorization-server.md](./oidc-authorization-server.md). Endpoints use the Spring Authorization Server default paths.
+> **Status:** **implemented**, except the `organization` parameter with its `org_id` claim, and 7.13. Discovery lists only what works. Design, scope decisions and the token model are in [oidc-authorization-server.md](./oidc-authorization-server.md). Endpoints use the Spring Authorization Server default paths.
 
 **Conventions for this section**
 
 - OAuth endpoints (`/oauth2/*`, `/userinfo`, `/connect/*`) follow the RFCs, not section 0: form-encoded requests where the RFC says so, and errors in the RFC 6749 shape `{ "error": "...", "error_description": "..." }`.
-- Client authentication modes: `client_secret_basic` (confidential clients) and `none` (public clients, PKCE only).
+- Client authentication modes: `client_secret_basic` or `client_secret_post` (confidential clients) and `none` (public clients, which name themselves with `client_id`: with PKCE for a code, and without it to refresh or revoke).
 - Auth modes add `client`: the caller authenticates as a registered OAuth client.
 
 ### 7.1 OpenID Provider Discovery
 
 - **Method/Path:** `GET /.well-known/openid-configuration` (also served at `/.well-known/oauth-authorization-server`, RFC 8414)
 - **Auth:** `public`
-- **Response (`200 OK`)** includes at least the following once Phase 2 is complete. Until then `revocation_endpoint`, `introspection_endpoint`, `end_session_endpoint` and `client_credentials` are left out:
+- **Response (`200 OK`)** includes at least the following (`end_session_endpoint` only at the first path):
 
 ```json
 {
@@ -773,7 +773,9 @@ Each row is written in the same transaction as the action. Sign-ins are not audi
   "response_types_supported": ["code"],
   "grant_types_supported": ["authorization_code", "refresh_token", "client_credentials"],
   "code_challenge_methods_supported": ["S256"],
-  "token_endpoint_auth_methods_supported": ["client_secret_basic", "none"],
+  "token_endpoint_auth_methods_supported": ["client_secret_basic", "client_secret_post", "none"],
+  "revocation_endpoint_auth_methods_supported": ["client_secret_basic", "client_secret_post", "none"],
+  "introspection_endpoint_auth_methods_supported": ["client_secret_basic", "client_secret_post"],
   "scopes_supported": ["openid", "profile", "email", "offline_access", "orgs:read", "orgs:write", "admin"],
   "subject_types_supported": ["public"],
   "id_token_signing_alg_values_supported": ["RS256"]
@@ -821,7 +823,7 @@ Each row is written in the same transaction as the action. Sign-ins are not audi
 | --- | --- | --- |
 | `authorization_code` | `code`, `redirect_uri`, `code_verifier` | Code is consumed. A reused code fails and revokes every token issued from it. |
 | `refresh_token` | `refresh_token`, optional narrower `scope` | Rotates the refresh token. A reused refresh token revokes the whole authorization. |
-| `client_credentials` | optional `scope` | Confidential clients only. No refresh or ID token. |
+| `client_credentials` | none | Confidential clients only. No refresh or ID token, and no `scope`: every scope is about a user, so asking for one gives `invalid_scope`. |
 
 - **Success (`200 OK`):**
 
@@ -843,14 +845,15 @@ Each row is written in the same transaction as the action. Sign-ins are not audi
 - **Method/Path:** `POST /oauth2/revoke`
 - **Auth:** `client`
 - **Body (form):** `token`, optional `token_type_hint` (`access_token` | `refresh_token`)
-- **Response:** `200 OK` with an empty body, also when the token was unknown or already revoked. Revoking a refresh token revokes its authorization; revoking an access token adds its `jti` to the Redis deny list until it expires.
+- **Response:** `200 OK` with an empty body, also when the token was unknown or already revoked. Revoking a refresh token ends its authorization, including the newest access token. Revoking an access token ends only that one. Either way the access token's `jti` goes on the Redis deny list until it expires, so Authlyn's own API refuses it too.
+- **Errors:** `401 invalid_client` (bad client credentials), `400 invalid_client` (the token belongs to another client).
 
 ### 7.6 Token Introspection (RFC 7662)
 
 - **Method/Path:** `POST /oauth2/introspect`
 - **Auth:** `client` (confidential clients only)
 - **Body (form):** `token`, optional `token_type_hint`
-- **Response (`200 OK`):** `{ "active": true, "sub": "...", "client_id": "...", "scope": "...", "aud": [...], "exp": 0, "iat": 0, "sid": "...", "org_id": "..." }`, or `{ "active": false }` for unknown, expired or revoked tokens and for tokens whose session was revoked.
+- **Response (`200 OK`):** `{ "active": true, "sub": "...", "client_id": "...", "scope": "...", "aud": [...], "exp": 0, "iat": 0, "sid": "..." }`, or `{ "active": false }` for unknown, expired or revoked tokens and for tokens whose session ended or whose client was disabled. It knows the tokens from 7.4, not the tokens of Authlyn's own frontend, which are inactive here. Any confidential client can ask about any token it holds.
 
 ### 7.7 UserInfo
 
@@ -864,7 +867,8 @@ Each row is written in the same transaction as the action. Sign-ins are not audi
 - **Method/Path:** `GET /connect/logout` (also `POST`)
 - **Auth:** `public`, identified by `id_token_hint`
 - **Parameters:** `id_token_hint` (required), `post_logout_redirect_uri` (must be registered for the client), `state`
-- **Behavior:** revokes the Authlyn session in the hint's `sid` (same effect as section 2.5), clears `AUTHLYN_AS`, then redirects to `post_logout_redirect_uri?state=...` or shows a signed-out page.
+- **Behavior:** revokes the Authlyn session in the hint's `sid` (same effect as section 2.5), clears `AUTHLYN_AS` unless the browser is signed in with another session, then redirects to `post_logout_redirect_uri?state=...` or to the frontend `/oauth/signed-out`. Any ID token the client got works as the hint, also an expired one or one whose session has ended.
+- **Errors:** `302` to the frontend `/oauth/error?error=invalid_logout_request`, never to the client: hint missing, not an ID token from Authlyn, or for a disabled client; `client_id` (optional) that differs from the hint; `post_logout_redirect_uri` not registered.
 
 ### 7.9 Consent Details (for the consent screen)
 

@@ -21,11 +21,17 @@ public class JwtSessionStateValidator implements OAuth2TokenValidator<Jwt> {
     @Override
     public OAuth2TokenValidatorResult validate(Jwt jwt) {
         String sessionIdValue = resolveSessionId(jwt);
-        if (!StringUtils.hasText(sessionIdValue)) {
-            return OAuth2TokenValidatorResult.success();
-        }
-
         try {
+            // Tokens of Authlyn's own frontend end with their session, never one by one.
+            if (isFromAnotherApplication(jwt) && sessionStateService.isTokenDenied(jwt.getId())) {
+                return OAuth2TokenValidatorResult.failure(new OAuth2Error(
+                        "invalid_token",
+                        "Token revoked",
+                        null));
+            }
+            if (!StringUtils.hasText(sessionIdValue)) {
+                return OAuth2TokenValidatorResult.success();
+            }
             UUID sessionId = UUID.fromString(sessionIdValue);
             if (sessionStateService.isSessionRevoked(sessionId)) {
                 return OAuth2TokenValidatorResult.failure(new OAuth2Error(

@@ -17,13 +17,13 @@
 
 1. Resource server sends `POST /oauth2/introspect` with the token and its client credentials.
 2. System authenticates the calling client.
-3. System validates the token: verifies the RSA signature using the current JWKS, checks the expiry, and checks the token blocklist in Redis.
-4. System returns the token metadata: `active`, `sub`, `exp`, `iat`, `scope`, `client_id`, `roles`.
+3. System looks the token up among the ones it issued to applications, and checks its expiry, that it was not revoked, that its session is still active and that its application is enabled.
+4. System returns the token metadata: `active`, `sub`, `exp`, `iat`, `scope`, `client_id`, `aud`, `sid`.
 
 ## Alternative Flows
 
 - **Token expired:** system returns `{ "active": false }`.
-- **Token blocklisted (revoked):** system returns `{ "active": false }`.
+- **Token revoked:** system returns `{ "active": false }`.
 - **Invalid client credentials:** system returns 401.
 - **Malformed token:** system returns `{ "active": false }`.
 

@@ -32,20 +32,21 @@ export function kindOf(client: Pick<OAuthClient, 'type' | 'grantTypes'>): Kind {
   return client.type === 'public' ? 'browser' : 'server';
 }
 
-type Scope = { value: string; label: string; needsUser?: true; firstPartyOnly?: true };
+type Scope = { value: string; label: string; firstPartyOnly?: true };
 
 export const SCOPES: Scope[] = [
-  { value: 'openid', label: 'Sign users in', needsUser: true },
-  { value: 'profile', label: 'See their name and picture', needsUser: true },
-  { value: 'email', label: 'See their email address', needsUser: true },
-  { value: 'offline_access', label: 'Stay signed in when they leave', needsUser: true },
+  { value: 'openid', label: 'Sign users in' },
+  { value: 'profile', label: 'See their name and picture' },
+  { value: 'email', label: 'See their email address' },
+  { value: 'offline_access', label: 'Stay signed in when they leave' },
   { value: 'orgs:read', label: 'Read organizations, members and roles' },
   { value: 'orgs:write', label: 'Change organizations, members and roles' },
-  { value: 'admin', label: 'Manage all of Authlyn, for platform admins', needsUser: true, firstPartyOnly: true },
+  { value: 'admin', label: 'Manage all of Authlyn, for platform admins', firstPartyOnly: true },
 ];
 
+/** Every scope is about a user, so a service without users has none. */
 export const scopesFor = (kind: Kind, firstParty: boolean) =>
-  SCOPES.filter((s) => (kind !== 'service' || !s.needsUser) && (firstParty || !s.firstPartyOnly));
+  kind === 'service' ? [] : SCOPES.filter((s) => firstParty || !s.firstPartyOnly);
 
 export const lines = (text: string) => text.split('\n').map((line) => line.trim()).filter(Boolean);
 

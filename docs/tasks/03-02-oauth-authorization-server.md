@@ -32,14 +32,14 @@ Scope decisions (2026-11-14): customer identity plus service-to-service; portfol
 - [x] Client registry (`OAuthClientService`) and admin endpoints `/api/admin/oauth/clients`
 - [x] Browser session cookie `AUTHLYN_AS` and `POST/DELETE /api/public/auth/browser-session`; social login resumes OAuth flows
 - [x] Authorization code + PKCE, refresh rotation with reuse detection
-- [ ] Client credentials
+- [x] Client credentials
 - [x] Consent: remembered per user and client, first-party skip, `GET /api/public/oauth/consent-details`
 - [x] `/api/me/oauth/authorizations`
 - [x] First-party access tokens carry `aud`, `scope` and `client_id`
 - [x] Applications' access tokens carry `aud`, `scope`, `client_id`, `sid` and `amr`
 - [ ] `amr` on first-party tokens; `organization` parameter and `org_id`
 - [x] ID token and `/userinfo`
-- [ ] `/connect/logout`, `/oauth2/revoke` (with `jti` deny list), `/oauth2/introspect`
+- [x] `/connect/logout`, `/oauth2/revoke` (with `jti` deny list), `/oauth2/introspect`
 - [x] Resource server: require `aud` ∋ `authlyn-api`; `/api/admin/**` needs `SCOPE_admin`; org endpoints need `orgs:read` / `orgs:write`
 - [x] Platform role: `PlatformRoleService`, `AUTHLYN_BOOTSTRAP_ADMIN_EMAILS`
 - [ ] `PUT /api/admin/users/{id}/platform-role`
@@ -47,9 +47,9 @@ Scope decisions (2026-11-14): customer identity plus service-to-service; portfol
 
 ### Frontend
 
-- [x] `/oauth/consent` and `/oauth/error` pages
+- [x] `/oauth/consent`, `/oauth/error` and `/oauth/signed-out` pages
 - [x] Sign-in and sign-up screens handle `?flow=oauth` (browser-session sign-in, then return to `/oauth2/authorize`)
-- [x] Vite proxy for `/oauth2` and `/userinfo`
+- [x] Vite proxy for `/oauth2`, `/connect` and `/userinfo`
 - [x] Account page for connected applications
 - [x] `RequireAdmin` checks `scope` contains `admin` instead of a `roles` claim
 
@@ -60,13 +60,14 @@ Scope decisions (2026-11-14): customer identity plus service-to-service; portfol
 - [x] Unregistered `redirect_uri` shows an error page and never redirects
 - [x] `admin` scope: granted to platform admins on first-party clients only
 - [x] Session revocation (logout, logout-all, password reset) revokes OAuth authorizations
+- [x] Sign-out with old ID tokens, revocation, introspection and service tokens
 - [x] Tokens without `authlyn-api` in `aud` are rejected
 
 ---
 
 ## Completion Criteria
 
-- [ ] All flows in the design doc §4 marked "Yes" work against a sample client
+- [x] All flows in the design doc §4 marked "Yes" work against a sample client
 - [ ] OpenID conformance suite, Basic OP plan, passes for the code flow
 - [ ] `/api/admin/chatbot/ask` works with an admin token and returns `403` without one
 - [ ] Architecture docs match the implementation

@@ -18,24 +18,30 @@ import org.springframework.security.oauth2.server.authorization.client.Registere
 import org.springframework.security.web.authentication.AuthenticationConverter;
 
 /**
- * Lets an application without a secret refresh its tokens by naming itself. Spring accepts such an application
- * only with a PKCE verifier, which a refresh doesn't have. OAuth 2.1 allows this because the refresh token
- * works once: whoever uses a stolen one is found out when the other side uses it too.
+ * Lets an application without a secret refresh or revoke its tokens by naming itself. Spring accepts such an
+ * application only with a PKCE verifier, which these requests don't have. OAuth 2.1 allows it for a refresh,
+ * because the refresh token works once: whoever uses a stolen one is found out when the other side uses it too.
+ * Revoking only ever ends the token that is sent.
  */
-class PublicClientRefreshAuthentication implements AuthenticationConverter, AuthenticationProvider {
+class PublicClientAuthentication implements AuthenticationConverter, AuthenticationProvider {
 
     private static final String REFRESH_TOKEN = AuthorizationGrantType.REFRESH_TOKEN.getValue();
 
+    /** Tells these requests from the ones with a PKCE verifier, which are Spring's to check. */
+    private static final Map<String, Object> WITHOUT_VERIFIER = Map.of("without_verifier", true);
+
     private final RegisteredClientRepository clients;
 
-    PublicClientRefreshAuthentication(RegisteredClientRepository clients) {
+    PublicClientAuthentication(RegisteredClientRepository clients) {
         this.clients = clients;
     }
 
     @Override
     public Authentication convert(HttpServletRequest request) {
         String[] clientIds = request.getParameterValues(OAuth2ParameterNames.CLIENT_ID);
-        if (!REFRESH_TOKEN.equals(request.getParameter(OAuth2ParameterNames.GRANT_TYPE))
+        boolean refreshes = AuthorizationServerConfig.TOKEN.matches(request)
+                && REFRESH_TOKEN.equals(request.getParameter(OAuth2ParameterNames.GRANT_TYPE));
+        if (!refreshes && !AuthorizationServerConfig.REVOKE.matches(request)
                 || clientIds == null || clientIds.length != 1
                 || request.getQueryString() != null
                 || request.getHeader(HttpHeaders.AUTHORIZATION) != null
@@ -43,14 +49,14 @@ class PublicClientRefreshAuthentication implements AuthenticationConverter, Auth
             return null;
         }
         return new OAuth2ClientAuthenticationToken(clientIds[0], ClientAuthenticationMethod.NONE, null,
-                Map.of(OAuth2ParameterNames.GRANT_TYPE, REFRESH_TOKEN));
+                WITHOUT_VERIFIER);
     }
 
     @Override
     public Authentication authenticate(Authentication authentication) {
         OAuth2ClientAuthenticationToken request = (OAuth2ClientAuthenticationToken) authentication;
         if (!ClientAuthenticationMethod.NONE.equals(request.getClientAuthenticationMethod())
-                || !REFRESH_TOKEN.equals(request.getAdditionalParameters().get(OAuth2ParameterNames.GRANT_TYPE))) {
+                || !WITHOUT_VERIFIER.equals(request.getAdditionalParameters())) {
             return null;
         }
         RegisteredClient client = clients.findByClientId(request.getPrincipal().toString());
