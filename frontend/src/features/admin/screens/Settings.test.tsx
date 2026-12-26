@@ -1,39 +1,39 @@
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
+import { http, HttpResponse } from 'msw';
 import { MemoryRouter } from 'react-router-dom';
+import { signInAsAdmin } from '@/test/adminToken';
+import { adminSettings } from '@/test/msw/handlers';
+import { server } from '@/test/msw/server';
 import { Settings } from './Settings';
 
-function renderIt() {
-  return render(<MemoryRouter><Settings /></MemoryRouter>);
-}
+beforeEach(signInAsAdmin);
 
-test('renders page title', () => {
+const renderIt = () => render(<MemoryRouter><Settings /></MemoryRouter>);
+const valueOf = async (label: string) => (await screen.findByText(label)).nextElementSibling;
+
+test('shows how Authlyn is configured', async () => {
   renderIt();
-  expect(screen.getAllByText('Settings').length).toBeGreaterThanOrEqual(1);
+  expect(await valueOf('Emails')).toHaveTextContent('Sent from Authlyn <no-reply@pagoda.dev>');
+  expect(await valueOf('Social sign-in')).toHaveTextContent('GitHub, Google');
+  expect(await valueOf('Two-step sign-in')).toHaveTextContent('Available');
+  expect(await valueOf('Access token')).toHaveTextContent('15 minutes');
+  expect(await valueOf('Signing key')).toHaveTextContent('Configured');
+  expect(screen.queryByText('Sample data')).not.toBeInTheDocument();
 });
 
-test('renders subnav sections', () => {
+test('points out what is missing and which variable sets it', async () => {
+  server.use(http.get('*/api/admin/settings', () => HttpResponse.json({
+    ...adminSettings, emailFrom: null, twoStepSignIn: false, signInProviders: [], temporarySigningKey: true, trustedProxies: [],
+  })));
   renderIt();
-  expect(screen.getByText('General')).toBeInTheDocument();
-  expect(screen.getByText('Domains')).toBeInTheDocument();
-  expect(screen.getByText('SSO')).toBeInTheDocument();
+  expect(await valueOf('Emails')).toHaveTextContent('No email is sentAUTHLYN_MAIL_ENABLED');
+  expect(await valueOf('Two-step sign-in')).toHaveTextContent('Not set upAUTHLYN_MFA_ENCRYPTION_KEY');
+  expect(await valueOf('Social sign-in')).toHaveTextContent('None');
+  expect(await valueOf('Signing key')).toHaveTextContent(/Temporary/);
 });
 
-test('shows general section by default', () => {
+test('says when the settings cannot be loaded', async () => {
+  server.use(http.get('*/api/admin/settings', () => new HttpResponse(null, { status: 503 })));
   renderIt();
-  expect(screen.getByText('TENANT NAME')).toBeInTheDocument();
-  expect(screen.getByText('TENANT SLUG')).toBeInTheDocument();
-});
-
-test('switches to Domains section on click', () => {
-  renderIt();
-  fireEvent.click(screen.getByText('Domains'));
-  expect(screen.getByText('Custom domains')).toBeInTheDocument();
-  expect(screen.getByText('pagoda.dev')).toBeInTheDocument();
-});
-
-test('switches to SSO section on click', () => {
-  renderIt();
-  fireEvent.click(screen.getByText('SSO'));
-  expect(screen.getByText('SSO providers')).toBeInTheDocument();
-  expect(screen.getByText('Google Workspace')).toBeInTheDocument();
+  expect(await screen.findByRole('alert')).toHaveTextContent("We couldn't load the settings.");
 });

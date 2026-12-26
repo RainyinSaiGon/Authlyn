@@ -1,6 +1,6 @@
 import { authorizedRequest } from '@/features/auth/authorizedRequest';
 import type {
-  AdminApiKey, AdminAuditEvent, AdminOrganization, AdminPage, AdminRole, AdminSession, AdminStats, AdminUserDetail,
+  AdminApiKey, AdminAuditEvent, AdminOrganization, AdminPage, AdminRole, AdminSession, AdminSettings, AdminStats, AdminUserDetail,
   AdminUserSummary, OAuthClient, PlatformRole, RegisteredOAuthClient, RegisterOAuthClientRequest, UpdateOAuthClientRequest,
 } from '@/shared/types/admin';
 
@@ -53,6 +53,8 @@ export const adminApi = {
     if (event) params.set('event', event);
     return authorizedRequest<AdminPage<AdminAuditEvent>>(`/api/admin/audit-log?${params}`, { signal });
   },
+
+  settings: (signal?: AbortSignal) => authorizedRequest<AdminSettings>('/api/admin/settings', { signal }),
 
   applications: (signal?: AbortSignal) =>
     authorizedRequest<OAuthClient[]>('/api/admin/oauth/clients', { signal }),

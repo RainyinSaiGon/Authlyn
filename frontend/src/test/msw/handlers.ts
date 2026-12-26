@@ -1,6 +1,6 @@
 import { http, HttpResponse } from 'msw';
 import type {
-  AdminApiKey, AdminAuditEvent, AdminOrganization, AdminPage, AdminRole, AdminSession, AdminStats, AdminUserDetail, AdminUserSummary, JwkSet,
+  AdminApiKey, AdminAuditEvent, AdminOrganization, AdminPage, AdminRole, AdminSession, AdminSettings, AdminStats, AdminUserDetail, AdminUserSummary, JwkSet,
   OAuthClient, RegisterOAuthClientRequest, UpdateOAuthClientRequest,
 } from '@/shared/types/admin';
 import type { AccountSession, AuthorizedApplication, ConsentDetails, ApiKey, CurrentUser, MfaStatus, SecurityEvent, LoginResponse, RefreshResponse, SignupResponse, TotpEnrollment } from '@/shared/types/auth';
@@ -56,6 +56,13 @@ export const apiKeys: ApiKey[] = [
     createdAt: '2026-01-01T04:00:00Z', lastUsedAt: '2026-01-20T04:00:00Z', expiresAt: '2026-01-31T04:00:00Z',
   },
 ];
+
+export const adminSettings: AdminSettings = {
+  issuer: 'https://auth.pagoda.dev', frontendUrl: 'https://pagoda.dev', allowedOrigins: ['https://pagoda.dev'],
+  trustedProxies: ['10.0.0.0/8'], signInProviders: ['github', 'google'], twoStepSignIn: true,
+  emailFrom: 'Authlyn <no-reply@pagoda.dev>', temporarySigningKey: false, assistant: true,
+  accessTokenMinutes: 15, refreshTokenDays: 30, passwordResetTokenMinutes: 60, emailVerificationTokenHours: 24,
+};
 
 export const mfaOff: MfaStatus = { available: true, enabled: false, enabledAt: null, recoveryCodesLeft: 0 };
 export const mfaOn: MfaStatus = { available: true, enabled: true, enabledAt: '2026-12-26T04:00:00Z', recoveryCodesLeft: 8 };
@@ -218,6 +225,7 @@ export const handlers = [
   http.delete('*/api/admin/users/:id/mfa', () => new HttpResponse(null, { status: 204 })),
   http.get('*/api/admin/api-keys', () => HttpResponse.json(adminPage(adminApiKeys))),
   http.delete('*/api/admin/api-keys/:id', () => new HttpResponse(null, { status: 204 })),
+  http.get('*/api/admin/settings', () => HttpResponse.json(adminSettings)),
   http.get('*/api/admin/sessions', () => HttpResponse.json(adminPage(adminSessions))),
   http.get('*/api/admin/organizations', () => HttpResponse.json(adminPage(adminOrganizations))),
   http.get('*/api/admin/roles', () => HttpResponse.json(adminPage(adminRoles))),

@@ -38,7 +38,6 @@ import { Settings }        from '@/features/admin/screens/Settings';
 import { DevApiKeys }      from '@/features/admin/screens/DevApiKeys';
 import { Webhooks }        from '@/features/admin/screens/Webhooks';
 import { JWKS }            from '@/features/admin/screens/JWKS';
-import { Logs }            from '@/features/admin/screens/Logs';
 
 import { NotFound }    from '@/features/errors/screens/NotFound';
 import { ServerError } from '@/features/errors/screens/ServerError';
@@ -99,7 +98,6 @@ export const routes: RouteObject[] = [
   { path: '/admin/keys',     element: <RequireAdmin><DevApiKeys /></RequireAdmin> },
   { path: '/admin/webhooks', element: <RequireAdmin><Webhooks /></RequireAdmin> },
   { path: '/admin/jwks',     element: <RequireAdmin><JWKS /></RequireAdmin> },
-  { path: '/admin/logs',     element: <RequireAdmin><Logs /></RequireAdmin> },
 
   // Onboarding
   { path: '/onboarding', element: <Onboarding /> },

@@ -57,6 +57,24 @@ export type AdminSession = {
 /** `GET /api/admin/api-keys` (§6A.9). The user is the key's owner. */
 export type AdminApiKey = ApiKey & { userId: string; email: string; displayName: string | null };
 
+/** `GET /api/admin/settings` (§6A.10). */
+export type AdminSettings = {
+  issuer: string;
+  frontendUrl: string;
+  allowedOrigins: string[];
+  trustedProxies: string[];
+  signInProviders: string[];
+  twoStepSignIn: boolean;
+  /** Null when no email is sent. */
+  emailFrom: string | null;
+  temporarySigningKey: boolean;
+  assistant: boolean;
+  accessTokenMinutes: number;
+  refreshTokenDays: number;
+  passwordResetTokenMinutes: number;
+  emailVerificationTokenHours: number;
+};
+
 /** `GET /api/admin/users/{userId}` (§6A.3). */
 export type AdminUserDetail = AdminUserSummary & {
   signInMethods: string[];
