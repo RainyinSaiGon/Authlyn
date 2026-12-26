@@ -71,7 +71,21 @@ public class BrowserSessionService {
 
     public void signOut(HttpServletRequest request, HttpServletResponse response) {
         current(request).ifPresent(session -> logoutService.revokeOwn(session.getUserId(), session.getId()));
-        response.addHeader(HttpHeaders.SET_COOKIE, cookie("").maxAge(0).build().toString());
+        forgetIfEnded(request, response);
+    }
+
+    /** Signs a user out of one session, wherever the request comes from. It may have ended already. */
+    public void end(UUID userId, UUID sessionId) {
+        if (sessions.findById(sessionId).filter(session -> userId.equals(session.getUserId())).isPresent()) {
+            logoutService.revokeOwn(userId, sessionId);
+        }
+    }
+
+    /** Removes the cookie, unless the browser is signed in with another session by now. */
+    public void forgetIfEnded(HttpServletRequest request, HttpServletResponse response) {
+        if (current(request).isEmpty()) {
+            response.addHeader(HttpHeaders.SET_COOKIE, cookie("").maxAge(0).build().toString());
+        }
     }
 
     /** Without a lifetime, so the browser drops it when it closes. */

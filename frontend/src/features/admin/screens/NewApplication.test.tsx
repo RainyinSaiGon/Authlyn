@@ -46,14 +46,13 @@ test('registers a service without user options and shows its secret once', async
   renderIt();
   await userEvent.click(screen.getByRole('radio', { name: /Service without users/ }));
   expect(screen.queryByLabelText('Redirect URIs')).not.toBeInTheDocument();
-  expect(screen.queryByRole('checkbox', { name: /openid/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole('group', { name: 'What it may ask for' })).not.toBeInTheDocument();
   await userEvent.type(screen.getByLabelText('Client ID'), 'billing-job');
   await userEvent.type(screen.getByLabelText('Name'), 'Billing');
-  await userEvent.click(screen.getByRole('checkbox', { name: /orgs:read/ }));
   await submit();
   expect(await screen.findByText('secret-1')).toBeInTheDocument();
   expect(sent).toEqual([expect.objectContaining({
-    type: 'confidential', grantTypes: ['client_credentials'], redirectUris: [], allowedScopes: ['orgs:read'],
+    type: 'confidential', grantTypes: ['client_credentials'], redirectUris: [], allowedScopes: [],
   })]);
 });
 

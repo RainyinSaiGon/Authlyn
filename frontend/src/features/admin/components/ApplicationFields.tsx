@@ -8,6 +8,8 @@ export function ApplicationFields({ control }: { control: Control<ApplicationVal
   const [kind, firstParty] = useWatch({ control, name: ['kind', 'firstParty'] });
   const { field: scopes } = useController({ control, name: 'allowedScopes' });
 
+  const offered = scopesFor(kind, firstParty);
+
   const toggleScope = (scope: string, checked: boolean) =>
     scopes.onChange(checked ? [...scopes.value, scope] : scopes.value.filter((s) => s !== scope));
 
@@ -30,20 +32,22 @@ export function ApplicationFields({ control }: { control: Control<ApplicationVal
           />
         </>
       )}
-      <fieldset className="m-0 p-0 border-0 flex flex-col gap-[10px]">
-        <legend className="p-0 mb-[10px] text-[13px] font-medium">What it may ask for</legend>
-        {scopesFor(kind, firstParty).map(({ value, label }) => (
-          <label key={value} className="flex items-center gap-[10px] text-[13.5px]">
-            <input
-              type="checkbox"
-              className="accent-accent"
-              checked={scopes.value.includes(value)}
-              onChange={(event) => toggleScope(value, event.target.checked)}
-            />
-            <span>{label} <span className="font-mono text-fg-3 text-[12px]">{value}</span></span>
-          </label>
-        ))}
-      </fieldset>
+      {offered.length > 0 && (
+        <fieldset className="m-0 p-0 border-0 flex flex-col gap-[10px]">
+          <legend className="p-0 mb-[10px] text-[13px] font-medium">What it may ask for</legend>
+          {offered.map(({ value, label }) => (
+            <label key={value} className="flex items-center gap-[10px] text-[13.5px]">
+              <input
+                type="checkbox"
+                className="accent-accent"
+                checked={scopes.value.includes(value)}
+                onChange={(event) => toggleScope(value, event.target.checked)}
+              />
+              <span>{label} <span className="font-mono text-fg-3 text-[12px]">{value}</span></span>
+            </label>
+          ))}
+        </fieldset>
+      )}
     </>
   );
 }

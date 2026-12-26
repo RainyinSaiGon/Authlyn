@@ -1,6 +1,6 @@
 # OIDC Authorization Server (Phase 2)
 
-Status: **signing users in to other applications works** (code flow with PKCE, refresh, consent, ID token, UserInfo, discovery; package `modules.identity.authserver`), as do the client registry and the `aud` and scope checks (§9). **Not built yet:** client credentials, revocation and the `jti` deny list, introspection, logout, `org_id`, `amr` on first-party tokens and several signing keys (§10). This page is the design for all of Phase 2. The HTTP surface is in [api-endpoints.md §7](./api-endpoints.md#7-oauth-21--openid-connect-authorization-server-phase-2), service ports in [interfaces.md §3.4](./interfaces.md), and tables in [database.md §1](./database.md).
+Status: **every flow of §4 marked "Yes" works** (package `modules.identity.authserver`), as do the client registry and the `aud` and scope checks (§9). **Not built yet:** `org_id`, `amr` on first-party tokens and several signing keys (§10). The OpenID conformance suite (§12) has not been run. This page is the design for all of Phase 2. The HTTP surface is in [api-endpoints.md §7](./api-endpoints.md#7-oauth-21--openid-connect-authorization-server-phase-2), service ports in [interfaces.md §3.4](./interfaces.md), and tables in [database.md §1](./database.md).
 
 ## 1. Goal
 
@@ -33,7 +33,7 @@ These answer the open questions in the platform review and bound everything belo
 | --- | --- | --- |
 | Authorization code + PKCE | Yes | PKCE `S256` is required for **every** client, public or confidential. `plain` is rejected. |
 | Refresh token | Yes | Rotated on every use; reuse revokes the whole authorization (same rule as first-party refresh). Issued only when `offline_access` is granted. |
-| Client credentials | Yes | Confidential clients only. Never carries a user (`sub` = client id). |
+| Client credentials | Yes | Confidential clients only. Never carries a user (`sub` = client id) or a scope, because all of them (§8) are about a user. So these tokens are for your own services, which check `aud` and `client_id`; Authlyn's API answers `403`. |
 | Token revocation (RFC 7009) | Yes | |
 | Token introspection (RFC 7662) | Yes | For resource servers that cannot validate JWTs offline. |
 | OIDC discovery, UserInfo, RP-initiated logout | Yes | |
@@ -51,9 +51,10 @@ These answer the open questions in the platform review and bound everything belo
 
 Rules:
 
-- The sign-in UI and the authorization server must be served from **one origin** in production (one reverse proxy in front of both). In development the Vite server proxies `/oauth2`, `/userinfo` and `/.well-known` to the backend, so the cookie is set and read on the same host.
+- The sign-in UI and the authorization server must be served from **one origin** in production (one reverse proxy in front of both). In development the Vite server proxies `/oauth2`, `/connect`, `/userinfo` and `/.well-known` to the backend, so the cookie is set and read on the same host.
 - The cookie session **is** an Authlyn session: revoking that session (logout, logout-all, admin revoke, password reset) ends it and invalidates everything issued from it.
 - The cookie is `Secure`. Chrome and Firefox accept that on `http://localhost`; Safari does not, so use another browser in development.
+- An application signs its user out at `/connect/logout` with an ID token it got earlier. Spring only accepts the newest ID token of a session that is still active, so `SignOutProvider` goes by the signature instead. It ends the session in the token's `sid`, on whichever device that is, and removes the cookie only if the browser has no other active session.
 - Social login that started from an OAuth flow sets the cookie and resumes the saved authorization request instead of redirecting to `/oauth/callback`.
 
 ## 6. Consent
@@ -98,7 +99,7 @@ Issued when `openid` is granted. `aud` = client id; includes `nonce` (when sent)
 Known limits:
 
 - Exchanging one code or refresh token twice **at the same moment** is prevented inside one backend instance. Running several instances needs a database lock first.
-- When a reused code or refresh token ends an authorization, an access token already handed out keeps working at APIs until it expires (15 minutes at most), until the `jti` deny list exists. Ending the session stops it at once at Authlyn's own API.
+- When a reused code or refresh token ends an authorization, or an application revokes its refresh token, Authlyn's own API refuses the newest access token at once. An access token from before an earlier refresh keeps working until it expires (15 minutes at most), and so does any access token at an API that validates offline. Ending the session stops them all at Authlyn's own API.
 
 ## 8. Scopes
 
@@ -122,7 +123,7 @@ Platform admins are marked by `users.platform_role` (`user` | `admin`, default `
 
 - Authlyn's own API accepts a token only if `aud` contains `authlyn-api`, then maps `scope` to `SCOPE_*` authorities as Spring does by default.
 - `/api/admin/**` requires `SCOPE_admin`. Org endpoints require `SCOPE_orgs:read` / `SCOPE_orgs:write` in addition to the membership checks they already do. All other endpoints accept only tokens with `client_id` = `authlyn-web`.
-- The `sid` revocation check (Redis) stays for every token that has a `sid`. Access tokens revoked one by one through `/oauth2/revoke` are also checked, by `jti`, against a Redis deny list kept until the token's `exp`.
+- The `sid` revocation check (Redis) stays for every token that has a `sid`. Access tokens revoked one by one through `/oauth2/revoke` are also checked, by `jti`, against a Redis deny list kept until the token's `exp` plus one minute for clocks that differ.
 - Other services validate offline against `/.well-known/jwks.json` and must check `iss`, `aud`, `exp` and the scopes they need.
 
 **Migration:** tokens issued before the deploy have no `aud` and will be rejected. They expire within 15 minutes and clients refresh into new tokens, so no data migration is needed, but the release notes must say so.

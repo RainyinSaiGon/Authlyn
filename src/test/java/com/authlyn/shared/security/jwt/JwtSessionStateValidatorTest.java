@@ -54,6 +54,16 @@ class JwtSessionStateValidatorTest {
         assertTrue(result.getErrors().isEmpty());
     }
 
+    @Test
+    void testRejectsARevokedTokenOfAnApplicationWithoutASession() {
+        RedisSessionStateService sessionStateService = mock(RedisSessionStateService.class);
+        when(sessionStateService.isTokenDenied("revoked")).thenReturn(true);
+        JwtSessionStateValidator validator = new JwtSessionStateValidator(sessionStateService);
+
+        assertFalse(validator.validate(jwt(Map.of("client_id", "acme", "jti", "revoked"))).getErrors().isEmpty());
+        assertTrue(validator.validate(jwt(Map.of("client_id", "acme", "jti", "other"))).getErrors().isEmpty());
+    }
+
     private Jwt jwt(Map<String, Object> claims) {
         Instant now = Instant.now();
         return new Jwt(

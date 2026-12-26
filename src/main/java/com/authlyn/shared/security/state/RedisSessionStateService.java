@@ -14,6 +14,11 @@ public class RedisSessionStateService {
     private static final String SESSION_REVOCATION_PREFIX = "authlyn:session:revoked:";
     private static final String APPLICATION_ACCESS_ENDED_PREFIX = "authlyn:application-access:ended:";
 
+    private static final String TOKEN_DENIED_PREFIX = "authlyn:token:denied:";
+
+    /** Token checks allow this much difference between clocks, so a token lives that much longer. */
+    public static final Duration CLOCK_SKEW = Duration.ofMinutes(1);
+
     private final StringRedisTemplate redisTemplate;
 
     public RedisSessionStateService(StringRedisTemplate redisTemplate) {
@@ -39,6 +44,18 @@ public class RedisSessionStateService {
     public boolean isApplicationAccessEnded(String userId, String clientId, Instant tokenIssuedAt) {
         String endedAt = redisTemplate.opsForValue().get(applicationAccessKey(userId, clientId));
         return endedAt != null && tokenIssuedAt.getEpochSecond() <= Long.parseLong(endedAt);
+    }
+
+    /** Refuses one access token, by its {@code jti}, for the rest of its life. */
+    public void denyToken(String tokenId, Instant expiresAt) {
+        Duration left = Duration.between(Instant.now(), expiresAt).plus(CLOCK_SKEW);
+        if (left.isPositive()) {
+            redisTemplate.opsForValue().set(TOKEN_DENIED_PREFIX + tokenId, "denied", left);
+        }
+    }
+
+    public boolean isTokenDenied(String tokenId) {
+        return Boolean.TRUE.equals(redisTemplate.hasKey(TOKEN_DENIED_PREFIX + tokenId));
     }
 
     private Duration ttlUntil(Instant expiresAt) {

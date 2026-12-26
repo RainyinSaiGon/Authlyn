@@ -21,9 +21,6 @@ import com.authlyn.shared.security.state.RedisSessionStateService;
 @Service
 public class AuthorizedApplicationService {
 
-    /** Token checks allow this much difference between clocks, so a token lives that much longer. */
-    private static final Duration CLOCK_SKEW = Duration.ofMinutes(1);
-
     private final JdbcClient jdbc;
     private final RedisSessionStateService sessionStateService;
     private final AuditLogService auditLogService;
@@ -67,7 +64,7 @@ public class AuthorizedApplicationService {
         jdbc.sql("DELETE FROM oauth2_authorization" + ofUserAndApplication).params(userId.toString(), clientId).update();
         auditLogService.record(userId, userId, "oauth.grant_revoked", Map.of("clientId", clientId));
         sessionStateService.endApplicationAccess(userId.toString(), clientId, Instant.now(),
-                Duration.ofMinutes(jwtProperties.getAccessTokenMinutes()).plus(CLOCK_SKEW));
+                Duration.ofMinutes(jwtProperties.getAccessTokenMinutes()).plus(RedisSessionStateService.CLOCK_SKEW));
     }
 
     /** Spring stores {@code SCOPE_openid,SCOPE_email}. */

@@ -19,6 +19,8 @@ import org.springframework.security.config.annotation.web.configurers.AbstractHt
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
+import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
 import org.springframework.security.oauth2.core.oidc.OidcUserInfo;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtValidators;
@@ -28,16 +30,21 @@ import org.springframework.security.oauth2.server.authorization.OAuth2Authorizat
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationServerMetadataClaimNames;
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeRequestAuthenticationProvider;
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationConsentAuthenticationProvider;
+import org.springframework.security.oauth2.server.authorization.authentication.OAuth2ClientCredentialsAuthenticationContext;
+import org.springframework.security.oauth2.server.authorization.authentication.OAuth2ClientCredentialsAuthenticationProvider;
+import org.springframework.security.oauth2.server.authorization.authentication.OAuth2ClientCredentialsAuthenticationToken;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository;
 import org.springframework.security.oauth2.server.authorization.oidc.authentication.OidcUserInfoAuthenticationContext;
 import org.springframework.security.oauth2.server.authorization.settings.AuthorizationServerSettings;
 import org.springframework.security.oauth2.server.authorization.web.authentication.OAuth2AuthorizationCodeAuthenticationConverter;
+import org.springframework.security.oauth2.server.authorization.web.authentication.OAuth2ClientCredentialsAuthenticationConverter;
 import org.springframework.security.oauth2.server.authorization.web.authentication.OAuth2RefreshTokenAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.web.BearerTokenAuthenticationEntryPoint;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.context.SecurityContextHolderFilter;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
 
 import com.authlyn.shared.security.jwt.AuthlynJwtProperties;
@@ -48,21 +55,27 @@ import com.authlyn.shared.security.state.RedisSessionStateService;
 /**
  * Switches on the authorization server's endpoints. They have a filter chain of their own, ahead of the one in
  * {@code SecurityConfig}; the paths listed here are all it answers, so the endpoints of Spring Authorization
- * Server that Authlyn doesn't offer yet (revocation, introspection, logout) stay unreachable.
+ * Server that Authlyn doesn't offer (such as device codes and client registration) stay unreachable.
  */
 @Configuration
 public class AuthorizationServerConfig {
 
     private static final String AUTHORIZE_PATH = "/oauth2/authorize";
     private static final String TOKEN_PATH = "/oauth2/token";
+    private static final String REVOKE_PATH = "/oauth2/revoke";
+    private static final String INTROSPECT_PATH = "/oauth2/introspect";
+    private static final String SIGN_OUT_PATH = "/connect/logout";
     private static final String USER_INFO_PATH = "/userinfo";
     private static final String[] DISCOVERY_PATHS =
             {"/.well-known/openid-configuration", "/.well-known/oauth-authorization-server"};
     static final RequestMatcher AUTHORIZE = PathPatternRequestMatcher.pathPattern(AUTHORIZE_PATH);
-    private static final RequestMatcher TOKEN = PathPatternRequestMatcher.pathPattern(TOKEN_PATH);
+    static final RequestMatcher TOKEN = PathPatternRequestMatcher.pathPattern(TOKEN_PATH);
+    static final RequestMatcher REVOKE = PathPatternRequestMatcher.pathPattern(REVOKE_PATH);
+    private static final RequestMatcher FOR_CLIENTS = new OrRequestMatcher(
+            TOKEN, REVOKE, PathPatternRequestMatcher.pathPattern(INTROSPECT_PATH));
 
     /** What an application in the browser calls from its own origin. */
-    public static final List<String> PATHS_FOR_ANY_ORIGIN = List.of(TOKEN_PATH, USER_INFO_PATH,
+    public static final List<String> PATHS_FOR_ANY_ORIGIN = List.of(TOKEN_PATH, REVOKE_PATH, USER_INFO_PATH,
             DISCOVERY_PATHS[0], DISCOVERY_PATHS[1], "/.well-known/jwks.json");
 
     private static final List<String> SCOPES = List.of(
@@ -70,13 +83,8 @@ public class AuthorizationServerConfig {
 
     /** Left out of the discovery documents. */
     private static final Set<String> NOT_OFFERED = Set.of(
-            OAuth2AuthorizationServerMetadataClaimNames.REVOCATION_ENDPOINT,
-            OAuth2AuthorizationServerMetadataClaimNames.REVOCATION_ENDPOINT_AUTH_METHODS_SUPPORTED,
-            OAuth2AuthorizationServerMetadataClaimNames.INTROSPECTION_ENDPOINT,
-            OAuth2AuthorizationServerMetadataClaimNames.INTROSPECTION_ENDPOINT_AUTH_METHODS_SUPPORTED,
             OAuth2AuthorizationServerMetadataClaimNames.TLS_CLIENT_CERTIFICATE_BOUND_ACCESS_TOKENS,
-            OAuth2AuthorizationServerMetadataClaimNames.DPOP_SIGNING_ALG_VALUES_SUPPORTED,
-            "end_session_endpoint");
+            OAuth2AuthorizationServerMetadataClaimNames.DPOP_SIGNING_ALG_VALUES_SUPPORTED);
 
     @Bean
     @Order(1)
@@ -84,17 +92,19 @@ public class AuthorizationServerConfig {
                                                        RegisteredClientRepository clients,
                                                        BrowserSessionService browserSessions,
                                                        AuthorizeRequestRules rules,
+                                                       SignOutProvider signOut,
                                                        SignedInUser.Lookup signedInUsers,
                                                        RsaKeyService rsaKeyService,
                                                        AuthlynJwtProperties properties,
                                                        RedisSessionStateService sessionStateService,
                                                        @Value("${authlyn.web.frontend-url}") String frontendUrl) {
         AuthorizeErrorHandler errorHandler = new AuthorizeErrorHandler(frontendUrl);
-        PublicClientRefreshAuthentication publicClientRefresh = new PublicClientRefreshAuthentication(clients);
+        PublicClientAuthentication publicClients = new PublicClientAuthentication(clients);
+        SignOutResponseHandler signOutResponse = new SignOutResponseHandler(frontendUrl, browserSessions);
 
         http
                 .securityMatchers(matchers -> matchers
-                        .requestMatchers(AUTHORIZE_PATH, TOKEN_PATH, USER_INFO_PATH)
+                        .requestMatchers(AUTHORIZE_PATH, TOKEN_PATH, REVOKE_PATH, INTROSPECT_PATH, USER_INFO_PATH, SIGN_OUT_PATH)
                         .requestMatchers(DISCOVERY_PATHS))
                 .cors(Customizer.withDefaults())
                 // CSRF tokens: Spring exempts only the protocol endpoints. The one that uses a cookie is the permission
@@ -106,6 +116,8 @@ public class AuthorizationServerConfig {
                                 .authorizationServerMetadataCustomizer(builder -> builder
                                         .grantTypes(AuthorizationServerConfig::setGrantTypes)
                                         .tokenEndpointAuthenticationMethods(AuthorizationServerConfig::setClientMethods)
+                                        .tokenRevocationEndpointAuthenticationMethods(AuthorizationServerConfig::setClientMethods)
+                                        .tokenIntrospectionEndpointAuthenticationMethods(AuthorizationServerConfig::setSecretMethods)
                                         .scopes(AuthorizationServerConfig::setScopes)
                                         .claims(claims -> claims.keySet().removeAll(NOT_OFFERED))))
                         .oidc(oidc -> oidc
@@ -114,13 +126,24 @@ public class AuthorizationServerConfig {
                                                 .grantTypes(AuthorizationServerConfig::setGrantTypes)
                                                 .tokenEndpointAuthenticationMethods(
                                                         AuthorizationServerConfig::setClientMethods)
+                                                .tokenRevocationEndpointAuthenticationMethods(
+                                                        AuthorizationServerConfig::setClientMethods)
+                                                .tokenIntrospectionEndpointAuthenticationMethods(
+                                                        AuthorizationServerConfig::setSecretMethods)
                                                 .scopes(AuthorizationServerConfig::setScopes)
                                                 .claims(claims -> claims.keySet().removeAll(NOT_OFFERED))))
+                                .logoutEndpoint(logout -> logout
+                                        .authenticationProviders(providers -> {
+                                            providers.clear();
+                                            providers.add(signOut);
+                                        })
+                                        .logoutResponseHandler(signOutResponse)
+                                        .errorResponseHandler(signOutResponse))
                                 .userInfoEndpoint(userInfo -> userInfo
                                         .userInfoMapper(context -> userInfo(context, signedInUsers))))
                         .clientAuthentication(client -> client
-                                .authenticationConverter(publicClientRefresh)
-                                .authenticationProvider(publicClientRefresh))
+                                .authenticationConverter(publicClients)
+                                .authenticationProvider(publicClients))
                         .authorizationEndpoint(authorize -> authorize
                                 .consentPage(frontendUrl + "/oauth/consent")
                                 .errorResponseHandler(errorHandler)
@@ -132,9 +155,16 @@ public class AuthorizationServerConfig {
                                     }
                                 })))
                         // Anything else is refused as unsupported_grant_type.
-                        .tokenEndpoint(token -> token.accessTokenRequestConverters(converters -> converters.removeIf(
-                                converter -> !(converter instanceof OAuth2AuthorizationCodeAuthenticationConverter)
-                                        && !(converter instanceof OAuth2RefreshTokenAuthenticationConverter)))))
+                        .tokenEndpoint(token -> token
+                                .accessTokenRequestConverters(converters -> converters.removeIf(converter ->
+                                        !(converter instanceof OAuth2AuthorizationCodeAuthenticationConverter)
+                                        && !(converter instanceof OAuth2RefreshTokenAuthenticationConverter)
+                                        && !(converter instanceof OAuth2ClientCredentialsAuthenticationConverter)))
+                                .authenticationProviders(providers -> providers.forEach(provider -> {
+                                    if (provider instanceof OAuth2ClientCredentialsAuthenticationProvider p) {
+                                        p.setAuthenticationValidator(AuthorizationServerConfig::refuseScopes);
+                                    }
+                                }))))
                 .oauth2ResourceServer(resourceServer -> resourceServer.jwt(jwt -> jwt
                         .decoder(userInfoTokenDecoder(rsaKeyService, properties, sessionStateService))))
                 .authorizeHttpRequests(authorize -> authorize
@@ -187,7 +217,7 @@ public class AuthorizationServerConfig {
         return (request, response, exception) -> {
             if (AUTHORIZE.matches(request)) {
                 signIn.commence(request, response, exception);
-            } else if (TOKEN.matches(request)) {
+            } else if (FOR_CLIENTS.matches(request)) {
                 response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
                 response.setContentType(MediaType.APPLICATION_JSON_VALUE);
                 response.getWriter().write("{\"error\":\"invalid_client\"}");
@@ -201,12 +231,25 @@ public class AuthorizationServerConfig {
         grantTypes.clear();
         grantTypes.add(AuthorizationGrantType.AUTHORIZATION_CODE.getValue());
         grantTypes.add(AuthorizationGrantType.REFRESH_TOKEN.getValue());
+        grantTypes.add(AuthorizationGrantType.CLIENT_CREDENTIALS.getValue());
     }
 
-    private static void setClientMethods(List<String> methods) {
+    /** Every scope Authlyn has is about a user, and a service's token has none. */
+    private static void refuseScopes(OAuth2ClientCredentialsAuthenticationContext context) {
+        OAuth2ClientCredentialsAuthenticationToken request = context.getAuthentication();
+        if (!request.getScopes().isEmpty()) {
+            throw new OAuth2AuthenticationException(OAuth2ErrorCodes.INVALID_SCOPE);
+        }
+    }
+
+    private static void setSecretMethods(List<String> methods) {
         methods.clear();
         methods.add(ClientAuthenticationMethod.CLIENT_SECRET_BASIC.getValue());
         methods.add(ClientAuthenticationMethod.CLIENT_SECRET_POST.getValue());
+    }
+
+    private static void setClientMethods(List<String> methods) {
+        setSecretMethods(methods);
         methods.add(ClientAuthenticationMethod.NONE.getValue());
     }
 

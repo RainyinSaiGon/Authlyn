@@ -4,13 +4,17 @@ import java.security.Principal;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.OAuth2AccessToken;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
@@ -28,13 +32,16 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.authlyn.modules.platform.service.AuditLogService;
 import com.authlyn.shared.security.TokenUtil;
+import com.authlyn.shared.security.state.RedisSessionStateService;
 
 /**
  * Stores authorizations with Spring's JDBC service, and adds what Authlyn promises about them:
  * <ul>
  *   <li>token values are stored only as SHA-256 hashes;</li>
- *   <li>an authorization belongs to the session it was given in, and can't be used once that session ends;</li>
- *   <li>a refresh token that comes back after it was exchanged ends its authorization.</li>
+ *   <li>an authorization belongs to the session it was given in, and can't be used once that session ends
+ *       (a service's own token has no session);</li>
+ *   <li>a refresh token that comes back after it was exchanged ends its authorization;</li>
+ *   <li>an access token that is ended early is refused by Authlyn's own API too.</li>
  * </ul>
  */
 @Service
@@ -51,6 +58,9 @@ public class SessionAuthorizationService implements OAuth2AuthorizationService {
             "refresh_token", "refresh_token_value",
             "id_token", "oidc_id_token_value");
 
+    private static final List<String> ANY_TOKEN_COLUMNS =
+            List.of("access_token_value", "refresh_token_value");
+
     private static final List<Class<? extends OAuth2Token>> TOKEN_TYPES = List.of(OAuth2AuthorizationCode.class,
             OAuth2AccessToken.class, OAuth2RefreshToken.class, OidcIdToken.class);
 
@@ -58,13 +68,15 @@ public class SessionAuthorizationService implements OAuth2AuthorizationService {
     private final RegisteredClientRepository clients;
     private final JdbcClient jdbc;
     private final AuditLogService auditLogService;
+    private final RedisSessionStateService sessionStateService;
 
     public SessionAuthorizationService(JdbcOperations jdbcOperations, RegisteredClientRepository clients,
-                                       AuditLogService auditLogService) {
+                                       AuditLogService auditLogService, RedisSessionStateService sessionStateService) {
         this.authorizations = new JdbcOAuth2AuthorizationService(jdbcOperations, clients);
         this.clients = clients;
         this.jdbc = JdbcClient.create(jdbcOperations);
         this.auditLogService = auditLogService;
+        this.sessionStateService = sessionStateService;
     }
 
     @Override
@@ -72,6 +84,15 @@ public class SessionAuthorizationService implements OAuth2AuthorizationService {
     public void save(OAuth2Authorization authorization) {
         OAuth2Authorization stored = authorizations.findById(authorization.getId());
         OAuth2Authorization hashed = withHashedTokens(authorization);
+        if (AuthorizationGrantType.CLIENT_CREDENTIALS.equals(authorization.getAuthorizationGrantType())) {
+            authorizations.save(hashed);
+            if (stored == null) {
+                deleteFinished(authorization.getPrincipalName());
+            } else if (hashed.getAccessToken().isInvalidated()) {
+                refuseAccessToken(hashed);
+            }
+            return;
+        }
         if (stored == null && hashed.getAccessToken() != null) {
             // It was ended while this request was issuing tokens for it.
             throw new OAuth2AuthenticationException(OAuth2ErrorCodes.INVALID_GRANT);
@@ -89,6 +110,17 @@ public class SessionAuthorizationService implements OAuth2AuthorizationService {
                         .params(previous, authorization.getId()).update();
             }
         }
+        if (stored != null && hashed.getAccessToken() != null && hashed.getAccessToken().isInvalidated()) {
+            refuseAccessToken(hashed);
+        }
+    }
+
+    /** Ends the newest access token everywhere it is checked with Authlyn. */
+    private void refuseAccessToken(OAuth2Authorization authorization) {
+        OAuth2Authorization.Token<OAuth2AccessToken> token = authorization.getAccessToken();
+        if (token != null) {
+            sessionStateService.denyToken((String) token.getClaims().get("jti"), token.getToken().getExpiresAt());
+        }
     }
 
     @Override
@@ -104,20 +136,38 @@ public class SessionAuthorizationService implements OAuth2AuthorizationService {
     @Override
     @Transactional
     public OAuth2Authorization findByToken(String token, OAuth2TokenType tokenType) {
-        String column = tokenType == null ? null : TOKEN_COLUMNS.get(tokenType.getValue());
+        if (tokenType == null) {
+            // Revocation and introspection don't know what they were sent.
+            return ANY_TOKEN_COLUMNS.stream().map(column -> findUsable(column, token, hash(token)))
+                    .filter(Objects::nonNull).findFirst().orElse(null);
+        }
+        String column = TOKEN_COLUMNS.get(tokenType.getValue());
         if (column == null) {
             return null;
         }
         String stored = "state".equals(column) ? token : hash(token);
-        OAuth2Authorization authorization = jdbc.sql("""
-                SELECT a.id FROM oauth2_authorization a JOIN sessions s ON s.id = a.session_id
-                WHERE s.revoked_at IS NULL AND s.expires_at > CURRENT_TIMESTAMP AND a.""" + column + " = ?")
-                .param(stored).query(String.class).optional()
-                .map(authorizations::findById).orElse(null);
+        OAuth2Authorization authorization = findUsable(column, token, stored);
         if (authorization == null && OAuth2TokenType.REFRESH_TOKEN.equals(tokenType)) {
             endIfUsedBefore(stored);
         }
-        return authorization == null ? null : withOriginalToken(authorization, token, stored);
+        return authorization;
+    }
+
+    /** Leaves out what belongs to a session that ended or to an application that was disabled. */
+    private OAuth2Authorization findUsable(String column, String token, String stored) {
+        return jdbc.sql("""
+                SELECT a.id FROM oauth2_authorization a
+                JOIN oauth2_registered_client c ON c.id = a.registered_client_id
+                JOIN oauth_client_metadata m ON m.client_id = c.client_id
+                LEFT JOIN sessions s ON s.id = a.session_id
+                WHERE m.enabled
+                AND (a.authorization_grant_type = 'client_credentials'
+                     OR s.revoked_at IS NULL AND s.expires_at > CURRENT_TIMESTAMP)
+                AND a.""" + column + " = ?")
+                .param(stored).query(String.class).optional()
+                .map(authorizations::findById)
+                .map(authorization -> withOriginalToken(authorization, token, stored))
+                .orElse(null);
     }
 
     private void endIfUsedBefore(String refreshTokenHash) {
@@ -126,6 +176,7 @@ public class SessionAuthorizationService implements OAuth2AuthorizationService {
                 .map(authorizations::findById)
                 .ifPresent(authorization -> {
                     authorizations.remove(authorization);
+                    refuseAccessToken(authorization);
                     auditLogService.record(null, UUID.fromString(authorization.getPrincipalName()),
                             "oauth.refresh_reuse_detected",
                             Map.of("clientId", clients.findById(authorization.getRegisteredClientId()).getClientId()));
@@ -154,10 +205,21 @@ public class SessionAuthorizationService implements OAuth2AuthorizationService {
             OAuth2Authorization.Token<? extends OAuth2Token> token = authorization.getToken(type);
             // Tokens of an authorization that was read earlier are hashed already.
             if (token != null && !token.getToken().getTokenValue().startsWith(HASHED)) {
-                hashed.token(withValue(token.getToken(), hash(token.getToken().getTokenValue())));
+                hashed.token(withValue(token.getToken(), hash(token.getToken().getTokenValue())),
+                        SessionAuthorizationService::splitScopes);
             }
         }
         return hashed.build();
+    }
+
+    /** The token itself has them in one string, but Spring's introspection reads a list. */
+    private static void splitScopes(Map<String, Object> metadata) {
+        if (metadata.get(OAuth2Authorization.Token.CLAIMS_METADATA_NAME) instanceof Map<?, ?> claims
+                && claims.get("scope") instanceof String scope) {
+            Map<Object, Object> split = new HashMap<>(claims);
+            split.put("scope", new ArrayList<>(List.of(scope.split(" "))));
+            metadata.put(OAuth2Authorization.Token.CLAIMS_METADATA_NAME, split);
+        }
     }
 
     /** Spring compares and passes on the token it looked up by, so give that one its real value back. */
