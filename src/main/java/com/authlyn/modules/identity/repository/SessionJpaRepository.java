@@ -20,6 +20,8 @@ public interface SessionJpaRepository extends JpaRepository<SessionEntity, UUID>
 
     List<SessionEntity> findByUserId(UUID userId);
 
+    List<SessionEntity> findByUserIdOrderByCreatedAtDesc(UUID userId, Limit limit);
+
     @Modifying
     @Query("UPDATE SessionEntity s SET s.revokedAt = :revokedAt, s.revokeReason = :reason WHERE s.id = :sessionId AND s.revokedAt IS NULL")
     void revoke(@Param("sessionId") UUID sessionId, @Param("revokedAt") Instant revokedAt, @Param("reason") String reason);

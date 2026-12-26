@@ -35,6 +35,15 @@ export type CurrentUser = {
   identities: { provider: string; email: string | null }[];
 };
 
+/** `GET /api/auth/security-events` (§2.6C). */
+export type SecurityEvent = {
+  id: string;
+  eventType: string;
+  /** Only sign-ins (`session.started`) have one. */
+  userAgent: string | null;
+  createdAt: string;
+};
+
 /** One of the user's own sessions, `GET /api/auth/sessions` (§2.6A). */
 export type AccountSession = {
   id: string;

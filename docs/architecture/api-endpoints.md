@@ -260,6 +260,35 @@ The account starts with `emailVerified: false`, and a verification link is email
 - `userAgent` is `null` when the browser did not send one. `lastSeenAt` moves when the session refreshes its tokens, not on every request.
 - IP address and location are not recorded, so the rows of UC-17 leave them out.
 
+### 2.6B Change Password
+
+- **Method/Path:** `POST /api/auth/password`
+- **Auth:** `bearer-user`
+- **Mapped service:** `PasswordChangeService.change`
+
+```json
+{ "currentPassword": "OldStrongPassword123!", "newPassword": "NewStrongPassword456!" }
+```
+
+- `204 No Content`. The current session stays signed in and all others are revoked. Unused password reset links stop working, and the user gets an email about the change.
+- `400` the new password breaks the `@StrongPassword` rules or equals the current one
+- `403` the current password is wrong (not `401`, which clients answer by refreshing their token)
+- `409` the account has no password, because it only signs in with Google or GitHub
+- `429` more than 10 attempts in 15 minutes for this user
+
+### 2.6C Recent Security Events
+
+- **Method/Path:** `GET /api/auth/security-events`
+- **Auth:** `bearer-user`
+- **Mapped service:** `SecurityEventService.newest`
+
+```json
+[{ "id": "uuid", "eventType": "session.started", "userAgent": "Mozilla/5.0 …", "createdAt": "2026-12-26T04:00:00Z" }]
+```
+
+- `200 OK` with the 20 newest events about the caller's account, newest first.
+- `session.started` is a sign-in and the only type with a `userAgent`, which can be `null`. The other types are the `session.*` and `user.*` events of section 6A.8. Who caused an event is left out.
+
 ### 2.7 Password Reset Request
 
 - **Method/Path:** `POST /api/public/auth/password-reset/request`
@@ -699,6 +728,7 @@ Out-of-range parameters return `400`.
 | `session.admin_revoked` | an admin revokes a session | `sessionId` |
 | `session.revoked` | a user signs out one of their other sessions; one event per session | `sessionId` |
 | `session.refresh_reuse_detected` | a used refresh token is replayed, which revokes the session; once per token | `sessionId` |
+| `user.password_changed` | a signed-in user changes their password | |
 | `user.password_reset` | a user sets a new password from a reset link | |
 | `user.profile_updated` | a user changes their display name | |
 | `user.email_verified` | a user opens the link sent to their email | |
