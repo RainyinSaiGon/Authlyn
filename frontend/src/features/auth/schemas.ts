@@ -74,6 +74,20 @@ export const mfaPasswordSchema = z.object({
   password: z.string().min(1, { error: 'Enter your password' }),
 });
 
+/** What an API key may do (§2.12). */
+export const API_KEY_SCOPES = [
+  { value: 'orgs:read', label: 'See your organizations, members and roles' },
+  { value: 'orgs:write', label: 'Change your organizations, members and roles' },
+];
+
+export const apiKeySchema = z.object({
+  name: z.string().trim().min(1, { error: 'Enter a name' }).max(120, { error: 'Use at most 120 characters' }),
+  scopes: z.array(z.string()).min(1, { error: 'Choose at least one' }),
+  /** From a select; empty means never. */
+  expiresInDays: z.string(),
+});
+
+export type ApiKeyValues = z.infer<typeof apiKeySchema>;
 export type MfaCodeValues = z.infer<typeof mfaCodeSchema>;
 export type MfaPasswordValues = z.infer<typeof mfaPasswordSchema>;
 export type SignInValues = z.infer<typeof signInSchema>;

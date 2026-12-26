@@ -18,6 +18,7 @@ This document captures security posture and implemented controls for Authlyn.
 | Session blacklist | Redis TTL-keyed markers; checked on every authenticated request | `RedisSessionStateService`, `JwtSessionStateValidator` |
 | Access token validation | RS256 signature + issuer + exp + Redis session state (delegating validator) | `SecurityConfig.jwtDecoder` |
 | Two-step sign-in | Optional TOTP code (RFC 6238, ±30 s) after a password or social sign-in; no session or cookie exists before it. Every code works once; 10 attempts per 15 minutes per user | `modules.identity.mfa` |
+| API keys | 192 random bits, stored as SHA-256, shown once. Limited to chosen scopes and to `/api/orgs/**`; checked in the database on every request, so revoking works at once | `ApiKeyDecoder`, `ApiKeyService` |
 | MFA secrets | AES-GCM with `AUTHLYN_MFA_ENCRYPTION_KEY`; recovery codes are stored as SHA-256 of 80 random bits | `TotpSecretCipher`, `MfaEnrollmentService` |
 | OAuth2 social login | Provider identity linked via `IdentityEntity`; local session + JWT issued after OAuth2 success | `OAuth2LoginSuccessHandler` |
 
@@ -77,6 +78,12 @@ An attacker who intercepts a single refresh token cannot persist access:
 - An account without a password can turn it on without proving again who is there.
 - Resetting the password does not turn it off. A user who lost both phone and recovery codes is locked out until a platform admin turns it off (audited, and the user gets an email). Admins must check who is asking: this step is only as strong as that check. They cannot do it to their own account.
 - Losing or changing the encryption key makes every enrolled app useless. Recovery codes keep working.
+
+### API Key Abuse
+
+- A key outlives sessions: signing out everywhere, or a new password, does not revoke it. That keeps scripts running, but someone with a stolen session could make a key to stay in. Making one therefore sends an email and appears under recent security events.
+- A key cannot reach account endpoints, so a leaked key cannot make more keys or change the password.
+- `ak_` at the start lets secret scanners find leaked keys.
 
 ### Email Verification Abuse
 

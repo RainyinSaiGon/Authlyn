@@ -1,48 +1,85 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
 import { MemoryRouter } from 'react-router-dom';
+import { apiKeys } from '@/test/msw/handlers';
+import { server } from '@/test/msw/server';
 import { ApiKeys } from './ApiKeys';
 
-beforeEach(() => {
-  localStorage.setItem('authlyn.token', 'test-token');
+beforeEach(() => localStorage.setItem('authlyn.token', 'test-token'));
+afterEach(() => localStorage.clear());
+
+const renderIt = () => render(<MemoryRouter><ApiKeys /></MemoryRouter>);
+const click = (name: string) => userEvent.click(screen.getByRole('button', { name }));
+
+test('lists keys, and says which one expired', async () => {
+  renderIt();
+  const [, backup, old] = within(await screen.findByRole('table')).getAllByRole('row');
+  expect(backup).toHaveTextContent(/Backup script.*ak_1a2b3c4d….*orgs:read.*Never/);
+  expect(old).toHaveTextContent(/Old script.*orgs:read, orgs:write.*Expired/);
+  expect(screen.queryByText('Sample data')).not.toBeInTheDocument();
 });
 
-afterEach(() => {
-  localStorage.clear();
-});
-
-function renderApiKeys() {
-  return render(
-    <MemoryRouter>
-      <ApiKeys />
-    </MemoryRouter>
+test('makes a key and shows it once', async () => {
+  const sent: unknown[] = [];
+  server.use(
+    http.get('*/api/me/api-keys', () => HttpResponse.json(sent.length ? apiKeys.slice(0, 1) : [])),
+    http.post('*/api/me/api-keys', async ({ request }) => {
+      sent.push(await request.json());
+      return HttpResponse.json({ apiKey: apiKeys[0], key: 'ak_secret' }, { status: 201 });
+    }),
   );
-}
+  renderIt();
+  expect(await screen.findByText(/No keys yet/)).toBeInTheDocument();
+  await click('New API key');
+  await userEvent.type(screen.getByLabelText('Name'), 'Backup script');
+  await userEvent.click(screen.getByRole('checkbox', { name: /Change your organizations/ }));
+  await userEvent.selectOptions(screen.getByLabelText('Expires'), 'Never');
+  await click('Make key');
 
-describe('ApiKeys', () => {
-  it('renders the section heading', () => {
-    renderApiKeys();
-    expect(screen.getByRole('heading', { level: 1, name: /3 keys issued/i })).toBeInTheDocument();
-  });
+  expect(await screen.findByText('ak_secret')).toBeInTheDocument();
+  expect(sent).toEqual([{ name: 'Backup script', scopes: ['orgs:read', 'orgs:write'], expiresInDays: null }]);
+  expect(await screen.findByRole('table')).toHaveTextContent('Backup script');
+  await click("I've copied it");
+  expect(screen.queryByText('ak_secret')).not.toBeInTheDocument();
+});
 
-  it('renders the PERSONAL API KEYS eyebrow', () => {
-    renderApiKeys();
-    expect(screen.getByText('PERSONAL API KEYS')).toBeInTheDocument();
-  });
+test('asks for a name and at least one permission', async () => {
+  renderIt();
+  await click('New API key');
+  await userEvent.click(screen.getByRole('checkbox', { name: /See your organizations/ }));
+  await click('Make key');
+  expect(await screen.findByText('Enter a name')).toBeInTheDocument();
+  expect(screen.getByText('Choose at least one')).toBeInTheDocument();
+});
 
-  it('renders the keys table', () => {
-    renderApiKeys();
-    expect(screen.getByRole('table')).toBeInTheDocument();
-  });
+test('explains the limit on keys', async () => {
+  server.use(http.post('*/api/me/api-keys', () => new HttpResponse(null, { status: 409 })));
+  renderIt();
+  await click('New API key');
+  await userEvent.type(screen.getByLabelText('Name'), 'One more');
+  await click('Make key');
+  expect(await screen.findByRole('alert')).toHaveTextContent(/Revoke one first/);
+});
 
-  it('renders all key labels', () => {
-    renderApiKeys();
-    expect(screen.getByText('Local dev')).toBeInTheDocument();
-    expect(screen.getByText('CI · GitHub Actions')).toBeInTheDocument();
-    expect(screen.getByText('Staging importer')).toBeInTheDocument();
-  });
+test.each([204, 404])('revokes a key (%s)', async (status) => {
+  let revoked = false;
+  server.use(
+    http.get('*/api/me/api-keys', () => HttpResponse.json(revoked ? [] : apiKeys.slice(0, 1))),
+    http.delete('*/api/me/api-keys/key-1', () => {
+      revoked = true;
+      return new HttpResponse(null, { status });
+    }),
+  );
+  renderIt();
+  await userEvent.click(await screen.findByRole('button', { name: 'Revoke Backup script' }));
+  await click('Revoke key');
+  expect(await screen.findByText(/No keys yet/)).toBeInTheDocument();
+});
 
-  it('renders the one-time reveal card', () => {
-    renderApiKeys();
-    expect(screen.getByText('Copy before closing')).toBeInTheDocument();
-  });
+test('a failed load can be retried', async () => {
+  server.use(http.get('*/api/me/api-keys', () => new HttpResponse(null, { status: 500 }), { once: true }));
+  renderIt();
+  await userEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+  expect(await screen.findByRole('table')).toBeInTheDocument();
 });

@@ -35,6 +35,25 @@ export type TotpEnrollment = {
   otpauthUri: string;
 };
 
+/** `GET /api/me/api-keys` (§2.12). */
+export type ApiKey = {
+  id: string;
+  name: string;
+  /** The first characters, to recognise the key by. */
+  prefix: string;
+  scopes: string[];
+  createdAt: string;
+  lastUsedAt: string | null;
+  expiresAt: string | null;
+};
+
+export type CreateApiKeyRequest = {
+  name: string;
+  scopes: string[];
+  /** Null for a key that never expires. */
+  expiresInDays: number | null;
+};
+
 /** `POST /api/public/auth/signup` (§2.1). */
 export type SignupResponse = {
   userId: string;

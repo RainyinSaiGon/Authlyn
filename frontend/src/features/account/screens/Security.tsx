@@ -20,6 +20,8 @@ const EVENT_LABELS: Record<string, string> = {
   'user.email_verified': 'Email confirmed',
   'user.profile_updated': 'Profile updated',
   'user.platform_admin_granted': 'Made a platform admin',
+  'api_key.created': 'API key made',
+  'api_key.revoked': 'API key revoked',
   'mfa.totp_enrolled': 'Two-step sign-in turned on',
   'mfa.totp_removed': 'Two-step sign-in turned off',
   'mfa.admin_removed': 'Two-step sign-in turned off by an admin',

@@ -1,0 +1,7 @@
+A new API key was just made for your Authlyn account: {{name}}
+
+Whoever has the key can use your account in the ways you chose, without signing in.
+
+If you didn't make it, revoke it now and change your password:
+
+{{frontendUrl}}/account/keys

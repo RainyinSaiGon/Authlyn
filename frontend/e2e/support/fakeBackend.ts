@@ -35,6 +35,8 @@ export class FakeBackend {
   private authorizeRequests = new Map<string, URLSearchParams>(); // consent state -> request
   private allowedApps = new Map<string, { scopes: string[]; grantedAt: string }>(); // `userId clientId`
   private challenges = new Map<string, string>(); // mfaToken -> userId
+  /** Of whoever is signed in: one user is enough here. */
+  private apiKeys: { id: string }[] = [];
   private counter = 0;
 
   /** Calls by endpoint, e.g. calls['POST /api/public/auth/refresh']. */
@@ -267,6 +269,17 @@ export class FakeBackend {
         for (const s of this.sessions.values()) if (s.userId === user.userId) s.revoked = true;
         return status(route, 204);
       }
+      case 'GET /api/me/api-keys':
+      case 'POST /api/me/api-keys': {
+        const session = this.sessionFor(request.headers()['authorization']);
+        if (!session) return status(route, 401);
+        if (request.method() === 'GET') return json(route, 200, this.apiKeys);
+        const id = `key-${++this.counter}`;
+        const { name, scopes } = body as unknown as { name: string; scopes: string[] };
+        const apiKey = { id, name, prefix: `ak_${id}`, scopes, createdAt: CREATED_AT, lastUsedAt: null, expiresAt: null };
+        this.apiKeys.unshift(apiKey);
+        return json(route, 201, { apiKey, key: `ak_${id}-secret` });
+      }
       case 'GET /api/me/oauth/authorizations': {
         const session = this.sessionFor(request.headers()['authorization']);
         if (!session) return status(route, 401);
@@ -284,6 +297,11 @@ export class FakeBackend {
       case 'GET /.well-known/jwks.json':
         return json(route, 200, { keys: [{ kty: 'RSA', kid: 'authlyn-key-1', use: 'sig', alg: 'RS256', n: 'x'.repeat(342), e: 'AQAB' }] });
       default:
+        if (key.startsWith('DELETE /api/me/api-keys/')) {
+          const id = path.split('/').pop();
+          this.apiKeys = this.apiKeys.filter((k) => k.id !== id);
+          return status(route, 204);
+        }
         this.unhandled.push(key);
         return status(route, 404);
     }
