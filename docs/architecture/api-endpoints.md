@@ -183,13 +183,31 @@ The account starts with `emailVerified: false`, and a verification link is email
   "email": "user@example.com",
   "emailVerified": false,
   "displayName": "Optional Name",
-  "createdAt": "2026-04-21T00:00:00Z"
+  "createdAt": "2026-04-21T00:00:00Z",
+  "hasPassword": true,
+  "identities": [{ "provider": "google", "email": "user@example.com" }]
 }
 ```
+
+`identities` are the social accounts that sign in to this user. Their `email` is `null` when the provider did not share one.
 
 #### Me expected errors
 
 - `401` missing/invalid/revoked bearer token
+
+#### Update profile
+
+- **Method/Path:** `PATCH /api/me/profile`
+- **Auth:** `bearer-user`
+- **Mapped service:** `CurrentUserService.updateProfile`
+
+```json
+{ "displayName": "New Name" }
+```
+
+- `200 OK` with the same body as `GET /api/me`. Spaces around the name are removed, and a blank name clears it.
+- `400` `displayName` is missing or longer than 120 characters
+- Only the display name can be edited so far. The other fields in UC-20 are not stored yet.
 
 ### 2.5 Logout (Current Session)
 
@@ -219,6 +237,28 @@ The account starts with `emailVerified: false`, and a verification link is email
 #### Logout-all success response
 
 - `204 No Content`
+
+### 2.6A Your Sessions
+
+- **Auth:** `bearer-user`
+- **Mapped service:** `AccountSessionService`
+
+| Method/Path | Result |
+| --- | --- |
+| `GET /api/auth/sessions` | `200 OK`: your active sessions, the current one first, then the most recently used |
+| `DELETE /api/auth/sessions/{sessionId}` | `204 No Content`, also when it was already revoked; `404` when it is not yours |
+| `POST /api/auth/logout-others` | `204 No Content`: every session except the current one is revoked |
+
+```json
+[{
+  "id": "uuid", "userAgent": "Mozilla/5.0 …",
+  "createdAt": "2026-12-25T04:00:00Z", "lastSeenAt": "2026-12-26T04:00:00Z", "expiresAt": "2027-01-24T04:00:00Z",
+  "current": true
+}]
+```
+
+- `userAgent` is `null` when the browser did not send one. `lastSeenAt` moves when the session refreshes its tokens, not on every request.
+- IP address and location are not recorded, so the rows of UC-17 leave them out.
 
 ### 2.7 Password Reset Request
 
@@ -657,8 +697,10 @@ Out-of-range parameters return `400`.
 | Event type | Written when | `details` |
 | --- | --- | --- |
 | `session.admin_revoked` | an admin revokes a session | `sessionId` |
+| `session.revoked` | a user signs out one of their other sessions; one event per session | `sessionId` |
 | `session.refresh_reuse_detected` | a used refresh token is replayed, which revokes the session; once per token | `sessionId` |
 | `user.password_reset` | a user sets a new password from a reset link | |
+| `user.profile_updated` | a user changes their display name | |
 | `user.email_verified` | a user opens the link sent to their email | |
 | `user.platform_admin_granted` | startup promotes a bootstrap admin (no actor) | |
 | `organization.created` | | `slug` |

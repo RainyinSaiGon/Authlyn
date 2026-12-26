@@ -43,6 +43,22 @@ public class LogoutService {
     }
 
     /**
+     * Revokes one of the user's own sessions. Returns false if it was already revoked. A session of
+     * another user is reported as not found.
+     */
+    @Transactional
+    public boolean revokeOwn(UUID userId, UUID sessionId) {
+        SessionEntity session = sessionRepository.findById(sessionId)
+                .filter(s -> userId.equals(s.getUserId()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Session not found"));
+        if (session.getRevokedAt() != null) {
+            return false;
+        }
+        revoke(session, "user_revoked");
+        return true;
+    }
+
+    /**
      * Revokes any session on behalf of an administrator. Returns the session if this call revoked
      * it, or empty if it was already revoked.
      */
