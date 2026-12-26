@@ -23,7 +23,7 @@ Implement TOTP-based MFA enrollment, verification, and recovery code support.
 - [x] Add MFA factor persistence
 - [x] Add TOTP enrollment and verification endpoints
 - [x] Add recovery code generation and consumption
-- [ ] Let a platform admin turn it off for a user who lost phone and recovery codes
+- [x] Let a platform admin turn it off for a user who lost phone and recovery codes
 
 ### Frontend
 

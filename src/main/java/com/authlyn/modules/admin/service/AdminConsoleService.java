@@ -31,6 +31,7 @@ import com.authlyn.modules.admin.dto.AdminUserSummaryResponse;
 import com.authlyn.modules.identity.domain.IdentityEntity;
 import com.authlyn.modules.identity.domain.PlatformRole;
 import com.authlyn.modules.identity.domain.UserEntity;
+import com.authlyn.modules.identity.mfa.MfaEnrollmentService;
 import com.authlyn.modules.identity.repository.IdentityJpaRepository;
 import com.authlyn.modules.identity.repository.SessionJpaRepository;
 import com.authlyn.modules.identity.repository.SessionJpaRepository.DailyCount;
@@ -56,6 +57,7 @@ public class AdminConsoleService {
     private final OrganizationJpaRepository organizationRepository;
     private final OrgMemberJpaRepository orgMemberRepository;
     private final LogoutService logoutService;
+    private final MfaEnrollmentService mfaEnrollmentService;
     private final AuditLogService auditLogService;
 
     public AdminConsoleService(UserJpaRepository userRepository,
@@ -64,6 +66,7 @@ public class AdminConsoleService {
                                OrganizationJpaRepository organizationRepository,
                                OrgMemberJpaRepository orgMemberRepository,
                                LogoutService logoutService,
+                               MfaEnrollmentService mfaEnrollmentService,
                                AuditLogService auditLogService) {
         this.userRepository = userRepository;
         this.sessionRepository = sessionRepository;
@@ -71,6 +74,7 @@ public class AdminConsoleService {
         this.organizationRepository = organizationRepository;
         this.orgMemberRepository = orgMemberRepository;
         this.logoutService = logoutService;
+        this.mfaEnrollmentService = mfaEnrollmentService;
         this.auditLogService = auditLogService;
     }
 
@@ -165,7 +169,8 @@ public class AdminConsoleService {
         List<UUID> ids = List.of(userId);
         return new AdminUserDetailResponse(user.getId(), user.getEmail(), user.isEmailVerified(),
                 user.getDisplayName(), user.getPlatformRole(), user.getCreatedAt(), lastSeen(ids).get(userId),
-                organizations(ids).getOrDefault(userId, List.of()), signInMethods, sessions);
+                organizations(ids).getOrDefault(userId, List.of()), signInMethods,
+                mfaEnrollmentService.status(userId).enabled(), sessions);
     }
 
     @Transactional(readOnly = true)
@@ -181,6 +186,11 @@ public class AdminConsoleService {
         logoutService.revokeAsAdmin(sessionId).ifPresent(session -> auditLogService.record(
                 actingAdminId, session.getUserId(), "session.admin_revoked",
                 Map.of("sessionId", sessionId.toString())));
+    }
+
+    @Transactional
+    public void turnOffTwoStepSignIn(UUID actingAdminId, UUID userId) {
+        mfaEnrollmentService.disableAsAdmin(actingAdminId, userId);
     }
 
     private Map<UUID, Instant> lastSeen(Collection<UUID> userIds) {

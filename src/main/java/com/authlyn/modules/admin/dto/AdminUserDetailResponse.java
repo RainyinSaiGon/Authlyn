@@ -16,5 +16,6 @@ public record AdminUserDetailResponse(
         Instant lastActiveAt,
         List<AdminOrganizationMembership> organizations,
         List<String> signInMethods,
+        boolean twoStepSignIn,
         List<AdminSessionResponse> sessions
 ) {}

@@ -2,7 +2,9 @@ import { useCallback, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { AdminShell } from '@/components/layout/AdminShell';
 import { Avatar } from '@/components/ui/Avatar';
+import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { Modal } from '@/components/ui/Modal';
 import { StatusPill } from '@/components/ui/StatusPill';
 import { Tabs } from '@/components/ui/Tabs';
 import { adminApi } from '@/features/admin/api/adminApi';
@@ -10,7 +12,8 @@ import { LoadError } from '@/features/admin/components/LoadError';
 import { SessionsTable } from '@/features/admin/components/SessionsTable';
 import { formatDateTime, formatRelative, userLabel } from '@/shared/format';
 import { useResource } from '@/shared/hooks/useResource';
-import { hasStatus } from '@/features/auth/errors';
+import { authErrorMessage, hasStatus } from '@/features/auth/errors';
+import { useSession } from '@/features/auth/session';
 import type { AdminUserDetail } from '@/shared/types/admin';
 
 export function UserDetail() {
@@ -48,12 +51,16 @@ export function UserDetail() {
 
 function UserProfile({ user, onChanged }: { user: AdminUserDetail; onChanged: () => void }) {
   const [tab, setTab] = useState('Overview');
+  const [turningOff, setTurningOff] = useState(false);
+  // Admins turn off their own on their Security page, with a code.
+  const isMe = useSession()?.userId === user.id;
 
   const identity = [
     ['USER ID', user.id],
     ['EMAIL', user.email || 'None'],
     ['EMAIL VERIFIED', user.emailVerified ? 'Yes' : 'No'],
     ['SIGN-IN METHODS', user.signInMethods.join(', ') || 'None'],
+    ['TWO-STEP SIGN-IN', user.twoStepSignIn ? 'On' : 'Off'],
     ['JOINED', formatDateTime(user.createdAt)],
     ['LAST ACTIVE', user.lastActiveAt ? formatRelative(user.lastActiveAt) : 'Never'],
   ];
@@ -85,6 +92,11 @@ function UserProfile({ user, onChanged }: { user: AdminUserDetail; onChanged: ()
                     </div>
                   ))}
                 </dl>
+                {user.twoStepSignIn && !isMe && (
+                  <Button variant="danger" size="sm" className="mt-[18px]" onClick={() => setTurningOff(true)}>
+                    Turn off two-step sign-in
+                  </Button>
+                )}
               </div>
               <div className="glass p-[22px]">
                 <h2 className="m-0 text-[16px] font-semibold mb-[14px]">Organizations</h2>
@@ -106,6 +118,55 @@ function UserProfile({ user, onChanged }: { user: AdminUserDetail; onChanged: ()
           )}
         </div>
       </Tabs>
+      {turningOff && (
+        <TurnOffTwoStepModal
+          user={user}
+          onClose={() => setTurningOff(false)}
+          onDone={() => {
+            setTurningOff(false);
+            onChanged();
+          }}
+        />
+      )}
     </>
+  );
+}
+
+function TurnOffTwoStepModal({ user, onClose, onDone }: {
+  user: AdminUserDetail;
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const [working, setWorking] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const turnOff = async () => {
+    setWorking(true);
+    setError(null);
+    try {
+      await adminApi.turnOffTwoStepSignIn(user.id);
+      onDone();
+    } catch (failure) {
+      setError(authErrorMessage(failure, { 403: 'Your account no longer has admin access.' }));
+      setWorking(false);
+    }
+  };
+
+  return (
+    <Modal
+      title="Turn off two-step sign-in?"
+      subtitle={`${userLabel(user)} will sign in without a code until they set it up again. Do this only if you are sure who asked.`}
+      onClose={onClose}
+      actions={
+        <>
+          <Button variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
+          <Button variant="danger" size="sm" disabled={working} onClick={turnOff}>
+            {working ? 'Turning off…' : 'Turn off'}
+          </Button>
+        </>
+      }
+    >
+      {error && <p role="alert" className="text-danger-soft text-[13px] m-0">{error}</p>}
+    </Modal>
   );
 }

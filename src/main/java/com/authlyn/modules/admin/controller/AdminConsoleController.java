@@ -58,6 +58,12 @@ public class AdminConsoleController {
         return adminConsoleService.getUser(userId);
     }
 
+    @DeleteMapping("/users/{userId}/mfa")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void turnOffTwoStepSignIn(@PathVariable UUID userId, @AuthenticationPrincipal Jwt jwt) {
+        adminConsoleService.turnOffTwoStepSignIn(UUID.fromString(jwt.getSubject()), userId);
+    }
+
     @GetMapping("/sessions")
     public AdminPageResponse<AdminSessionResponse> listSessions(
             @RequestParam(defaultValue = "0") @Min(0) int page,

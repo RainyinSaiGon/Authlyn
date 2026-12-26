@@ -55,6 +55,7 @@ export type AdminSession = {
 /** `GET /api/admin/users/{userId}` (§6A.3). */
 export type AdminUserDetail = AdminUserSummary & {
   signInMethods: string[];
+  twoStepSignIn: boolean;
   sessions: AdminSession[];
 };
 

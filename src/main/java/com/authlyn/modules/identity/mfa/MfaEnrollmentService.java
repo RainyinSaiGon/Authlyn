@@ -114,6 +114,28 @@ public class MfaEnrollmentService {
         notify(user, "Two-step sign-in is off for your Authlyn account", "mfa-disabled");
     }
 
+    /**
+     * Turns it off for a user who lost both the app and the recovery codes. Does nothing when it is already off.
+     * An admin can't do this to their own account: that would let a stolen admin session skip the code.
+     */
+    @Transactional
+    public void disableAsAdmin(UUID actingAdminId, UUID userId) {
+        if (actingAdminId.equals(userId)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Use a code to turn it off for your own account");
+        }
+        UserEntity user = lock(userId);
+        if (user.getDeletedAt() != null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found");
+        }
+        if (!factors.existsByUserIdAndConfirmedAtIsNotNull(userId)) {
+            return;
+        }
+        recoveryCodes.deleteAllOf(userId);
+        factors.deleteById(userId);
+        auditLogService.record(actingAdminId, userId, "mfa.admin_removed", Map.of());
+        notify(user, "Two-step sign-in is off for your Authlyn account", "mfa-removed-by-admin");
+    }
+
     /** Replaces the recovery codes. The old ones stop working. */
     @Transactional
     public List<String> regenerateRecoveryCodes(UUID userId, String code) {

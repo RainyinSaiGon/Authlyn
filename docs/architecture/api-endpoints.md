@@ -711,8 +711,14 @@ Out-of-range parameters return `400`.
 ### 6A.3 User Detail
 
 - **Method/Path:** `GET /api/admin/users/{userId}`
-- **Response:** the fields of 6A.2 plus `signInMethods` (`"password"` and provider names such as `"google"`) and `sessions`, the user's active sessions in the shape of 6A.4.
+- **Response:** the fields of 6A.2 plus `signInMethods` (`"password"` and provider names such as `"google"`), `twoStepSignIn` (whether it is on) and `sessions`, the user's active sessions in the shape of 6A.4.
 - `404` when the user does not exist or is deleted.
+
+#### Turn off two-step sign-in for a user
+
+- **Method/Path:** `DELETE /api/admin/users/{userId}/mfa`, for a user who lost both the app and the recovery codes
+- `204 No Content`, also when it was already off. Their sessions stay signed in, and they get an email.
+- `404` when the user does not exist or is deleted; `409` for the admin's own account, which needs a code (section 2.11)
 
 ### 6A.4 List Active Sessions
 
@@ -785,6 +791,7 @@ Out-of-range parameters return `400`.
 | `user.email_verified` | a user opens the link sent to their email | |
 | `user.platform_admin_granted` | startup promotes a bootstrap admin (no actor) | |
 | `mfa.totp_enrolled`, `mfa.totp_removed` | a user turns two-step sign-in on or off | |
+| `mfa.admin_removed` | an admin turns two-step sign-in off for a user | |
 | `mfa.recovery_code_used` | a recovery code is used | `left` |
 | `mfa.recovery_codes_replaced` | a user asks for new recovery codes | |
 | `organization.created` | | `slug` |
@@ -1033,7 +1040,6 @@ The first four are **implemented**, except `amr` on first-party tokens.
 
 ### 8.2 Advanced IAM
 
-- An admin turning off two-step sign-in for a user who lost both phone and recovery codes
 - Passkey (WebAuthn) registration and authentication
 - Session management UI (view + revoke individual sessions)
 - Token exchange (RFC 8693) and pushed authorization requests (Phase 3)

@@ -28,7 +28,7 @@
 - **Invalid code:** system rejects and asks the user to try a different code.
 - **Already-used code:** system rejects it the same way.
 - **Every used code:** system emails the user how many are left and how to get new ones.
-- **No phone and no codes left:** the user cannot sign in. An admin action for this is planned.
+- **No phone and no codes left:** the user asks a platform admin, who can turn two-step sign-in off on the user's page.
 
 ## Postconditions
 

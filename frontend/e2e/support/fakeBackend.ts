@@ -381,11 +381,17 @@ export class FakeBackend {
     if (path.startsWith('/api/admin/oauth/clients')) return this.handleClients(route, path.split('/')[5], path.endsWith('/secret'));
 
     const [, , , collection, id] = path.split('/');
+    if (collection === 'users' && path.endsWith('/mfa') && route.request().method() === 'DELETE') {
+      const user = this.userById(id!);
+      user.mfa = 'off';
+      user.recoveryCodes = [];
+      return status(route, 204);
+    }
     if (collection === 'users' && route.request().method() === 'GET') {
       const user = [...this.users.values()].find((u) => u.userId === id);
       if (!user) return status(route, 404);
       return json(route, 200, {
-        ...userJson(user), signInMethods: ['password'],
+        ...userJson(user), signInMethods: ['password'], twoStepSignIn: user.mfa === 'on',
         sessions: active.filter((s) => s.userId === id).map(sessionJson),
       });
     }
