@@ -24,6 +24,7 @@ export class FakeBackend {
   private resetTokens = new Map<string, { email: string; used: boolean }>();
   private verifyTokens = new Map<string, string>(); // token -> userId
   private auditEvents: object[] = []; // oldest first
+  private oauthClients = new Map<string, Record<string, unknown>>();
   private passwordChanges: { userId: string; createdAt: string }[] = [];
   private counter = 0;
 
@@ -247,6 +248,8 @@ export class FakeBackend {
     }
     if (key === 'GET /api/admin/audit-log') return json(route, 200, page([...this.auditEvents].reverse()));
 
+    if (path.startsWith('/api/admin/oauth/clients')) return this.handleClients(route, path.split('/')[5], path.endsWith('/secret'));
+
     const [, , , collection, id] = path.split('/');
     if (collection === 'users' && route.request().method() === 'GET') {
       const user = [...this.users.values()].find((u) => u.userId === id);
@@ -270,6 +273,29 @@ export class FakeBackend {
     }
     this.unhandled.push(key);
     return status(route, 404);
+  }
+
+  /** The client registry (§7.12). Its validation is left to the backend's own tests. */
+  private handleClients(route: Route, clientId: string | undefined, secret: boolean): Promise<void> {
+    const method = route.request().method();
+    const body = route.request().postDataJSON() as Record<string, unknown> | null;
+    if (!clientId) {
+      if (method === 'GET') return json(route, 200, [...this.oauthClients.values()]);
+      const id = String(body!.clientId);
+      if (this.oauthClients.has(id)) return status(route, 409);
+      const client = { ...body, enabled: true, logoUri: null, homepageUri: null, createdAt: new Date().toISOString() };
+      this.oauthClients.set(id, client);
+      return json(route, 201, { client, clientSecret: body!.type === 'confidential' ? `secret-${++this.counter}` : null });
+    }
+    const client = this.oauthClients.get(clientId);
+    if (!client) return status(route, 404);
+    if (secret) return json(route, 200, { clientSecret: `secret-${++this.counter}` });
+    if (method === 'DELETE') {
+      this.oauthClients.delete(clientId);
+      return status(route, 204);
+    }
+    if (method === 'PATCH') Object.assign(client, body);
+    return json(route, 200, client);
   }
 
   private activeSessionsOf(userId: string): Session[] {

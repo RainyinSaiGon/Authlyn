@@ -27,8 +27,9 @@ Scope decisions (2026-11-14): customer identity plus service-to-service; portfol
 ### Backend
 
 - [ ] Add Spring Authorization Server; map its JWK set to `/.well-known/jwks.json`
-- [ ] Migration `V6`: client, authorization and consent tables, `oauth_client_metadata` (`users.platform_role` shipped early in `V5`)
-- [ ] Client registry (`OAuthClientService`) and admin endpoints `/api/admin/oauth/clients`
+- [x] Migration `V8`: client table and `oauth_client_metadata` (`users.platform_role` shipped early in `V5`)
+- [ ] Migration `V9`: authorization and consent tables
+- [x] Client registry (`OAuthClientService`) and admin endpoints `/api/admin/oauth/clients`
 - [ ] Browser session cookie `AUTHLYN_AS` and `POST/DELETE /api/public/auth/browser-session`; social login resumes OAuth flows
 - [ ] Authorization code + PKCE, refresh rotation with reuse detection, client credentials
 - [ ] Consent: remembered per user and client, first-party skip, `GET /api/public/oauth/consent-details`, `/api/me/oauth/authorizations`

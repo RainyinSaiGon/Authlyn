@@ -26,6 +26,8 @@ import { UserDetail }      from '@/features/admin/screens/UserDetail';
 import { Roles }           from '@/features/admin/screens/Roles';
 import { Organizations }   from '@/features/admin/screens/Organizations';
 import { Applications }    from '@/features/admin/screens/Applications';
+import { NewApplication }  from '@/features/admin/screens/NewApplication';
+import { ApplicationDetail } from '@/features/admin/screens/ApplicationDetail';
 import { AdminSessions }   from '@/features/admin/screens/AdminSessions';
 import { AuditLog }        from '@/features/admin/screens/AuditLog';
 import { Settings }        from '@/features/admin/screens/Settings';
@@ -79,6 +81,9 @@ export const routes: RouteObject[] = [
   { path: '/admin/roles',     element: <RequireAdmin><Roles /></RequireAdmin> },
   { path: '/admin/orgs',      element: <RequireAdmin><Organizations /></RequireAdmin> },
   { path: '/admin/apps',      element: <RequireAdmin><Applications /></RequireAdmin> },
+  // Not /admin/apps/new, because "new" is a valid client ID.
+  { path: '/admin/new-app',   element: <RequireAdmin><NewApplication /></RequireAdmin> },
+  { path: '/admin/apps/:clientId', element: <RequireAdmin><ApplicationDetail /></RequireAdmin> },
   { path: '/admin/sessions',  element: <RequireAdmin><AdminSessions /></RequireAdmin> },
   { path: '/admin/audit',     element: <RequireAdmin><AuditLog /></RequireAdmin> },
   { path: '/admin/settings',  element: <RequireAdmin><Settings /></RequireAdmin> },

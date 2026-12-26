@@ -1,7 +1,7 @@
 import { authorizedRequest } from '@/features/auth/authorizedRequest';
 import type {
   AdminAuditEvent, AdminOrganization, AdminPage, AdminRole, AdminSession, AdminStats, AdminUserDetail,
-  AdminUserSummary, PlatformRole,
+  AdminUserSummary, OAuthClient, PlatformRole, RegisteredOAuthClient, RegisterOAuthClientRequest, UpdateOAuthClientRequest,
 } from '@/shared/types/admin';
 
 export const PAGE_SIZE = 20;
@@ -9,7 +9,9 @@ export const PAGE_SIZE = 20;
 export type UserFilters = { q: string; role: PlatformRole | ''; page: number };
 export type AuditFilters = { q: string; event: string; page: number };
 
-/** Admin console endpoints (api-endpoints.md §6A). All need a token with the `admin` scope. */
+const clientPath = (clientId: string) => `/api/admin/oauth/clients/${encodeURIComponent(clientId)}`;
+
+/** Admin console endpoints (api-endpoints.md §6A and §7.12). All need a token with the `admin` scope. */
 export const adminApi = {
   stats: (days: number, signal?: AbortSignal) =>
     authorizedRequest<AdminStats>(`/api/admin/stats?days=${days}`, { signal }),
@@ -42,4 +44,22 @@ export const adminApi = {
     if (event) params.set('event', event);
     return authorizedRequest<AdminPage<AdminAuditEvent>>(`/api/admin/audit-log?${params}`, { signal });
   },
+
+  applications: (signal?: AbortSignal) =>
+    authorizedRequest<OAuthClient[]>('/api/admin/oauth/clients', { signal }),
+
+  application: (clientId: string, signal?: AbortSignal) =>
+    authorizedRequest<OAuthClient>(clientPath(clientId), { signal }),
+
+  registerApplication: (body: RegisterOAuthClientRequest) =>
+    authorizedRequest<RegisteredOAuthClient>('/api/admin/oauth/clients', { method: 'POST', body }),
+
+  updateApplication: (clientId: string, body: UpdateOAuthClientRequest) =>
+    authorizedRequest<OAuthClient>(clientPath(clientId), { method: 'PATCH', body }),
+
+  rotateApplicationSecret: (clientId: string) =>
+    authorizedRequest<{ clientSecret: string }>(`${clientPath(clientId)}/secret`, { method: 'POST' }),
+
+  deleteApplication: (clientId: string) =>
+    authorizedRequest<void>(clientPath(clientId), { method: 'DELETE' }),
 };

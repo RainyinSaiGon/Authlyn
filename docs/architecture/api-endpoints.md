@@ -736,6 +736,7 @@ Out-of-range parameters return `400`.
 | `organization.created` | | `slug` |
 | `organization.member_added` | | |
 | `role.created`, `role.assigned`, `role.revoked` | | `role` (its key) |
+| `oauth_client.created`, `oauth_client.updated`, `oauth_client.enabled`, `oauth_client.disabled`, `oauth_client.secret_rotated`, `oauth_client.deleted` | an admin changes the client registry (section 7.12) | `clientId` |
 
 Each row is written in the same transaction as the action. Sign-ins are not audited here; see sessions. CSV export and date filters (UC-46) are not built yet.
 
@@ -894,7 +895,9 @@ Each row is written in the same transaction as the action. Sign-ins are not audi
 
 ### 7.12 OAuth Client Registry (admin)
 
-All require `bearer-admin` (`SCOPE_admin`).
+Status: **implemented** (`OAuthClientController`), ahead of the endpoints that will use the registered clients.
+
+All require `bearer-admin` (`SCOPE_admin`). Changes are audited as `oauth_client.*` (section 6A.8).
 
 | Method/Path | Purpose | Success |
 | --- | --- | --- |
@@ -923,11 +926,24 @@ Create request:
 }
 ```
 
-Validation (`400`):
+`redirectUris`, `postLogoutRedirectUris`, `allowedScopes`, `audiences`, `firstParty`, `logoUri` and `homepageUri` are optional. Create returns:
+
+```json
+{ "client": { "clientId": "acme-web", "enabled": true, "createdAt": "2026-12-26T04:00:00Z" }, "clientSecret": null }
+```
+
+`client` has every field of the request plus `enabled` and `createdAt`; the list (sorted by name, not paged), read and update endpoints return the same object. `clientSecret` is `null` for public clients. Rotating returns `{ "clientSecret": "..." }`, or `409` for a public client.
+
+`PATCH` leaves out what should stay as it is; an empty `logoUri` or `homepageUri` removes it. `clientId`, `type`, `grantTypes`, `audiences` and `firstParty` cannot be changed.
+
+Validation (`400`), also applied to the result of a `PATCH`:
+- `clientId` is 3-64 lower-case letters, digits, dots, dashes or underscores, and does not look like a UUID, because a service's tokens carry it as `sub`, where a user's carry the user id.
 - `type` is `public` or `confidential`. Public clients cannot use `client_credentials`.
-- Redirect URIs must be absolute, use `https` (or `http://localhost` / `http://127.0.0.1` for development), and contain no fragment or wildcard.
-- `allowedScopes` may include `admin` only when `firstParty` is true.
-- `409` when `clientId` is taken.
+- Redirect URIs must be absolute, use `https` (or `http://localhost` / `http://127.0.0.1` for development), and contain no fragment, wildcard, comma or user name. The logo and homepage follow the same rules.
+- `authorization_code` needs a redirect URI, `refresh_token` needs `authorization_code`, and the `offline_access` scope needs `refresh_token`.
+- `allowedScopes` may include `admin` only when `firstParty` is true and `client_credentials` is not granted, because admin rights belong to a user.
+
+`409` when `clientId` is taken or is `authlyn-web`, which is Authlyn's own frontend.
 
 ### 7.13 Platform Role (admin)
 

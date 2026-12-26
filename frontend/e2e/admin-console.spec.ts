@@ -42,6 +42,32 @@ test('an admin finds a user and revokes their session, which signs them out', as
   await mayasContext.close();
 });
 
+test('an admin registers an application, saves its secret, disables it and deletes it', async ({ page, backend }) => {
+  backend.addUser('admin@pagoda.dev', PASSWORD, 'Ada Admin', true);
+  await signIn(page, 'admin@pagoda.dev');
+  await page.goto('/admin/apps');
+  await page.getByRole('link', { name: 'New application' }).click();
+
+  await page.getByRole('radio', { name: /Website with a server/ }).check();
+  await page.getByLabel('Client ID').fill('acme-web');
+  await page.getByLabel('Name', { exact: true }).fill('Acme');
+  await page.getByLabel('Redirect URIs', { exact: true }).fill('https://acme.example/callback');
+  await page.getByRole('button', { name: 'Register application' }).click();
+  await expect(page.getByRole('region', { name: 'Client secret' }).getByText(/^secret-/)).toBeVisible();
+  await page.getByRole('link', { name: "I've copied it" }).click();
+
+  await expect(page.getByRole('heading', { level: 1, name: 'Acme' })).toBeVisible();
+  await expect(page.getByText(/^secret-/)).toHaveCount(0);
+  await page.getByRole('button', { name: 'Disable…' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Disable' }).click();
+  await expect(page.getByText('Disabled')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Delete…' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete application' }).click();
+  await expect(page).toHaveURL(/\/admin\/apps$/);
+  await expect(page.getByText('No applications yet')).toBeVisible();
+});
+
 test('an ordinary user is sent away from the admin console', async ({ page, backend }) => {
   backend.addUser('maya@pagoda.dev', PASSWORD, 'Maya Tran');
   await signIn(page, 'maya@pagoda.dev');
@@ -54,7 +80,7 @@ test('the connected admin pages have no WCAG 2.2 A/AA violations in a real brows
   const admin = backend.addUser('admin@pagoda.dev', PASSWORD, 'Ada Admin', true);
   await signIn(page, admin.email);
   for (const path of ['/admin', '/admin/users', `/admin/users/${admin.userId}`, '/admin/sessions',
-    '/admin/orgs', '/admin/roles', '/admin/audit', '/admin/jwks']) {
+    '/admin/orgs', '/admin/roles', '/admin/audit', '/admin/jwks', '/admin/apps', '/admin/new-app']) {
     await page.goto(path);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
