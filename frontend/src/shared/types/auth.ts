@@ -30,6 +30,19 @@ export type CurrentUser = {
   emailVerified: boolean;
   displayName: string | null;
   createdAt: string;
+  hasPassword: boolean;
+  /** Social accounts that sign in to this user. */
+  identities: { provider: string; email: string | null }[];
+};
+
+/** One of the user's own sessions, `GET /api/auth/sessions` (§2.6A). */
+export type AccountSession = {
+  id: string;
+  userAgent: string | null;
+  createdAt: string;
+  lastSeenAt: string;
+  expiresAt: string;
+  current: boolean;
 };
 
 export type SignupRequest = {

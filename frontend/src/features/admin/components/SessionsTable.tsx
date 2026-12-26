@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { StatusPill } from '@/components/ui/StatusPill';
 import { adminApi } from '@/features/admin/api/adminApi';
-import { describeUserAgent, formatDateTime, formatRelative, userLabel } from '@/features/admin/format';
+import { describeUserAgent, formatDateTime, formatRelative, userLabel } from '@/shared/format';
 import { sessionIdOf } from '@/features/auth/accessToken';
 import { authErrorMessage } from '@/features/auth/errors';
 import { useSession } from '@/features/auth/session';

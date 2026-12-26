@@ -5,8 +5,8 @@ import { Segmented } from '@/components/ui/Segmented';
 import { adminApi } from '@/features/admin/api/adminApi';
 import { LoadError } from '@/features/admin/components/LoadError';
 import { SignInsChart } from '@/features/admin/components/SignInsChart';
-import { formatRelative, userLabel } from '@/features/admin/format';
-import { useAdminResource } from '@/features/admin/hooks/useAdminResource';
+import { formatRelative, userLabel } from '@/shared/format';
+import { useResource } from '@/shared/hooks/useResource';
 import type { AdminStats } from '@/shared/types/admin';
 
 const PERIODS = [{ value: '7', label: '7d' }, { value: '30', label: '30d' }, { value: '90', label: '90d' }];
@@ -23,7 +23,7 @@ const statCards = (stats: AdminStats) => [
 export function Overview() {
   const [period, setPeriod] = useState('30');
   const load = useCallback((signal: AbortSignal) => adminApi.stats(Number(period), signal), [period]);
-  const { data: stats, error, loading, reload } = useAdminResource(load);
+  const { data: stats, error, loading, reload } = useResource(load);
 
   return (
     <AdminShell active="overview" crumbs={['Admin console', 'Overview']} title="Overview">

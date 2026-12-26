@@ -2,7 +2,7 @@ import { http, HttpResponse } from 'msw';
 import type {
   AdminAuditEvent, AdminOrganization, AdminPage, AdminRole, AdminSession, AdminStats, AdminUserDetail, AdminUserSummary, JwkSet,
 } from '@/shared/types/admin';
-import type { CurrentUser, LoginResponse, RefreshResponse, SignupResponse } from '@/shared/types/auth';
+import type { AccountSession, CurrentUser, LoginResponse, RefreshResponse, SignupResponse } from '@/shared/types/auth';
 
 /** Fake backend for tests: happy paths for every identity and admin console endpoint. Override per test with `server.use`. */
 
@@ -12,6 +12,8 @@ export const testUser: CurrentUser = {
   emailVerified: true,
   displayName: 'Maya Tran',
   createdAt: '2024-03-12T00:00:00Z',
+  hasPassword: true,
+  identities: [{ provider: 'github', email: 'maya@github.example' }],
 };
 
 export const loginResponse: LoginResponse = {
@@ -47,6 +49,10 @@ export const adminSessions: AdminSession[] = [
     createdAt: '2026-12-24T04:00:00Z', lastSeenAt: '2026-12-24T04:00:00Z', expiresAt: '2027-01-23T04:00:00Z',
   },
 ];
+
+export const accountSessions: AccountSession[] = adminSessions.map(({ id, userAgent, createdAt, lastSeenAt, expiresAt }, i) => (
+  { id, userAgent, createdAt, lastSeenAt, expiresAt, current: i === 0 }
+));
 
 export const adminUsers: AdminUserSummary[] = [
   {
@@ -112,6 +118,13 @@ export const handlers = [
   http.post('*/api/public/auth/password-reset/confirm', () => new HttpResponse(null, { status: 204 })),
   http.post('*/api/public/auth/oauth/exchange', () => HttpResponse.json(loginResponse)),
   http.get('*/api/me', () => HttpResponse.json(testUser)),
+  http.patch('*/api/me/profile', async ({ request }) => {
+    const { displayName } = await request.json() as { displayName: string };
+    return HttpResponse.json({ ...testUser, displayName: displayName || null });
+  }),
+  http.get('*/api/auth/sessions', () => HttpResponse.json(accountSessions)),
+  http.delete('*/api/auth/sessions/:id', () => new HttpResponse(null, { status: 204 })),
+  http.post('*/api/auth/logout-others', () => new HttpResponse(null, { status: 204 })),
   http.post('*/api/auth/verify-email', () => new HttpResponse(null, { status: 204 })),
   http.post('*/api/auth/verify-email/resend', () => new HttpResponse(null, { status: 204 })),
   http.post('*/api/auth/logout', () => new HttpResponse(null, { status: 204 })),

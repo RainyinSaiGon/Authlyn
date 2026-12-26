@@ -3,13 +3,13 @@ import { AdminShell } from '@/components/layout/AdminShell';
 import { Button } from '@/components/ui/Button';
 import { fetchJwks, jwksUrl } from '@/features/admin/api/jwksApi';
 import { LoadError } from '@/features/admin/components/LoadError';
-import { useAdminResource } from '@/features/admin/hooks/useAdminResource';
+import { useResource } from '@/shared/hooks/useResource';
 
 /** Key size in bits: the modulus is base64url, so every 4 characters hold 3 bytes. */
 const keyBits = (modulus: string) => Math.floor((modulus.length * 3) / 4) * 8;
 
 export function JWKS() {
-  const { data, error, loading, reload } = useAdminResource(fetchJwks);
+  const { data, error, loading, reload } = useResource(fetchJwks);
   const [copyResult, setCopyResult] = useState('');
   const url = jwksUrl();
 

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { formatUtcDay } from '@/features/admin/format';
+import { formatUtcDay } from '@/shared/format';
 
 const WIDTH = 500;
 const HEIGHT = 140;

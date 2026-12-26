@@ -1,10 +1,16 @@
 import { authorizedRequest } from "@/features/auth/authorizedRequest";
 import { clearSession } from "@/features/auth/session";
-import type { CurrentUser } from "@/shared/types/auth";
+import type { AccountSession, CurrentUser } from "@/shared/types/auth";
 
-/** Bearer-authenticated identity endpoints (api-endpoints.md §2.4–2.6, 2.9–2.10). */
+/** Bearer-authenticated identity endpoints (api-endpoints.md §2.4–2.6A, 2.9–2.10). */
 export const accountApi = {
   me: (signal?: AbortSignal) => authorizedRequest<CurrentUser>("/api/me", { signal }),
+  updateProfile: (profile: { displayName: string }) =>
+    authorizedRequest<CurrentUser>("/api/me/profile", { method: "PATCH", body: profile }),
+  sessions: (signal?: AbortSignal) => authorizedRequest<AccountSession[]>("/api/auth/sessions", { signal }),
+  revokeSession: (id: string) =>
+    authorizedRequest<void>(`/api/auth/sessions/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  logoutOthers: () => authorizedRequest<void>("/api/auth/logout-others", { method: "POST" }),
   logout: () => authorizedRequest<void>("/api/auth/logout", { method: "POST", body: {} }),
   logoutAll: () => authorizedRequest<void>("/api/auth/logout-all", { method: "POST" }),
   verifyEmail: (token: string) =>

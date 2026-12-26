@@ -1,4 +1,5 @@
 import { MAIN_CONTENT_ID, SkipLink } from './SkipLink';
+import { SampleDataNotice } from './SampleDataNotice';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Icon } from '@/components/ui/Icon';
@@ -8,6 +9,8 @@ export type AccountNavId = 'profile' | 'security' | 'sessions' | 'apps' | 'keys'
 
 interface AccountShellProps {
   active: AccountNavId;
+  /** Set on screens that are still mockups. */
+  sampleData?: boolean;
   children: ReactNode;
 }
 
@@ -20,7 +23,7 @@ const NAV: { id: AccountNavId; label: string; path: string; icon: IconName }[] =
   { id: 'notifications', label: 'Notifications',   path: '/account/notifications', icon: 'bell'     },
 ];
 
-export function AccountShell({ active, children }: AccountShellProps) {
+export function AccountShell({ active, sampleData = false, children }: AccountShellProps) {
   return (
     <div className="min-h-screen flex flex-col">
       <SkipLink />
@@ -72,6 +75,7 @@ export function AccountShell({ active, children }: AccountShellProps) {
         </nav>
 
         <main id={MAIN_CONTENT_ID} tabIndex={-1} className="flex-1 p-8 overflow-auto outline-none">
+          {sampleData && <SampleDataNotice />}
           {children}
         </main>
       </div>

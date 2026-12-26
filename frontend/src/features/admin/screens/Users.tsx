@@ -8,8 +8,8 @@ import { Segmented } from '@/components/ui/Segmented';
 import { StatusPill } from '@/components/ui/StatusPill';
 import { adminApi } from '@/features/admin/api/adminApi';
 import { AdminList } from '@/features/admin/components/AdminList';
-import { formatCount, formatDateTime, formatRelative, userLabel } from '@/features/admin/format';
-import { useAdminResource } from '@/features/admin/hooks/useAdminResource';
+import { formatCount, formatDateTime, formatRelative, userLabel } from '@/shared/format';
+import { useResource } from '@/shared/hooks/useResource';
 
 const ROLES = [{ value: '', label: 'All' }, { value: 'admin', label: 'Admins' }, { value: 'user', label: 'Users' }];
 
@@ -22,7 +22,7 @@ export function Users() {
   const page = Math.max(0, Number.parseInt(params.get('page') ?? '0', 10) || 0);
 
   const load = useCallback((signal: AbortSignal) => adminApi.users({ q, role, page }, signal), [q, role, page]);
-  const users = useAdminResource(load);
+  const users = useResource(load);
 
   const show = (next: { q?: string; role?: string; page?: number }) => {
     const shown = new URLSearchParams();

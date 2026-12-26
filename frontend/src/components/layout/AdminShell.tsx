@@ -5,7 +5,7 @@ import { AppBar } from './AppBar';
 import type { NavGroup } from './Sidebar';
 import { Link } from 'react-router-dom';
 import { Avatar } from '@/components/ui/Avatar';
-import { StatusPill } from '@/components/ui/StatusPill';
+import { SampleDataNotice } from './SampleDataNotice';
 import { useCurrentUser } from '@/features/auth/hooks/useCurrentUser';
 
 const ADMIN_NAV: NavGroup[] = [
@@ -85,12 +85,7 @@ export function AdminShell({ active, crumbs, title, actions, sampleData = false,
       <main id={MAIN_CONTENT_ID} tabIndex={-1} className="appmain outline-none">
         <AppBar crumbs={crumbs} title={title} actions={actions} />
         <div className="appbody">
-          {sampleData && (
-            <p className="mt-0 mb-[18px] flex items-center gap-[10px] text-[13px] text-fg-2">
-              <StatusPill tone="warn">Sample data</StatusPill>
-              This page isn't connected yet. Nothing on it is real.
-            </p>
-          )}
+          {sampleData && <SampleDataNotice />}
           {children}
         </div>
       </main>

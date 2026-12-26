@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 type Loader<T> = (signal: AbortSignal) => Promise<T>;
 type Settled<T> = { load: Loader<T>; attempt: number; data?: T; error?: unknown };
 
-export type AdminResource<T> = {
+export type Resource<T> = {
   /** The latest data. While a new page or filter loads, this is still the previous result. */
   data: T | undefined;
   error: unknown;
@@ -12,10 +12,10 @@ export type AdminResource<T> = {
 };
 
 /**
- * Loads admin data and reloads when `load` changes, so wrap it in `useCallback` with the
+ * Loads data and reloads when `load` changes, so wrap it in `useCallback` with the
  * filters it uses. Answers to superseded requests are dropped.
  */
-export function useAdminResource<T>(load: Loader<T>): AdminResource<T> {
+export function useResource<T>(load: Loader<T>): Resource<T> {
   const [attempt, setAttempt] = useState(0);
   const [settled, setSettled] = useState<Settled<T> | null>(null);
 

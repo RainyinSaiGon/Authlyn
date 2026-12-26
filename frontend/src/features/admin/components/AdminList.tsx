@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { EmptyState } from '@/components/ui/EmptyState';
-import type { AdminResource } from '@/features/admin/hooks/useAdminResource';
+import type { Resource } from '@/shared/hooks/useResource';
 import type { AdminPage } from '@/shared/types/admin';
 import { LoadError } from './LoadError';
 import { Pagination } from './Pagination';
@@ -8,7 +8,7 @@ import { Pagination } from './Pagination';
 interface AdminListProps<T> {
   /** Lower-case plural of what is listed, e.g. "users". */
   what: string;
-  resource: AdminResource<AdminPage<T>>;
+  resource: Resource<AdminPage<T>>;
   page: number;
   onPage: (page: number) => void;
   empty: { title: string; body?: string; action?: ReactNode };

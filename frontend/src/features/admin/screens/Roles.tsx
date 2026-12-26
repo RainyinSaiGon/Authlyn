@@ -2,13 +2,13 @@ import { useCallback, useState } from 'react';
 import { AdminShell } from '@/components/layout/AdminShell';
 import { adminApi } from '@/features/admin/api/adminApi';
 import { AdminList } from '@/features/admin/components/AdminList';
-import { formatCount, formatDateTime } from '@/features/admin/format';
-import { useAdminResource } from '@/features/admin/hooks/useAdminResource';
+import { formatCount, formatDateTime } from '@/shared/format';
+import { useResource } from '@/shared/hooks/useResource';
 
 export function Roles() {
   const [page, setPage] = useState(0);
   const load = useCallback((signal: AbortSignal) => adminApi.roles(page, signal), [page]);
-  const roles = useAdminResource(load);
+  const roles = useResource(load);
 
   return (
     <AdminShell active="roles" crumbs={['Admin console', 'Roles']} title="Roles">
