@@ -11,7 +11,7 @@ import type { BrowserContext, Route } from '@playwright/test';
  * - password reset issues a one-time token and revokes every session on success.
  */
 
-type User = { userId: string; email: string; password: string; displayName: string | null; createdAt: string; admin: boolean };
+type User = { userId: string; email: string; password: string; displayName: string | null; createdAt: string; admin: boolean; emailVerified: boolean };
 type Session = { sessionId: string; userId: string; revoked: boolean; createdAt: string; userAgent: string | null };
 
 const CREATED_AT = '2024-03-12T00:00:00Z';
@@ -22,6 +22,7 @@ export class FakeBackend {
   private accessTokens = new Map<string, string>(); // token -> sessionId
   private refreshTokens = new Map<string, { sessionId: string; used: boolean }>();
   private resetTokens = new Map<string, { email: string; used: boolean }>();
+  private verifyTokens = new Map<string, string>(); // token -> userId
   private auditEvents: object[] = []; // oldest first
   private counter = 0;
 
@@ -32,7 +33,7 @@ export class FakeBackend {
 
   addUser(email: string, password: string, displayName: string | null = null, admin = false): User {
     const user: User = {
-      userId: `user-${++this.counter}`, email, password, displayName, createdAt: CREATED_AT, admin,
+      userId: `user-${++this.counter}`, email, password, displayName, createdAt: CREATED_AT, admin, emailVerified: true,
     };
     this.users.set(email, user);
     return user;
@@ -51,6 +52,12 @@ export class FakeBackend {
   /** The reset token the "email" would have contained. */
   lastResetTokenFor(email: string): string | undefined {
     return [...this.resetTokens.entries()].reverse().find(([, v]) => v.email === email)?.[0];
+  }
+
+  /** The token in the link that was "emailed" at sign-up. */
+  verifyTokenFor(email: string): string | undefined {
+    const userId = this.users.get(email)?.userId;
+    return [...this.verifyTokens.entries()].find(([, id]) => id === userId)?.[0];
   }
 
   count(endpoint: string): number {
@@ -74,6 +81,8 @@ export class FakeBackend {
       case 'POST /api/public/auth/signup': {
         if (this.users.has(body?.email ?? '')) return status(route, 409);
         const user = this.addUser(body!.email!, body!.password!, body?.displayName ?? null);
+        user.emailVerified = false;
+        this.verifyTokens.set(`verify-${++this.counter}`, user.userId);
         return json(route, 201, { ...this.startSession(user, request.headers()['user-agent']), createdAt: user.createdAt });
       }
       case 'POST /api/public/auth/login': {
@@ -98,9 +107,17 @@ export class FakeBackend {
         if (!session) return status(route, 401);
         const user = this.userById(session.userId);
         return json(route, 200, {
-          userId: user.userId, email: user.email, emailVerified: true,
+          userId: user.userId, email: user.email, emailVerified: user.emailVerified,
           displayName: user.displayName, createdAt: user.createdAt,
         });
+      }
+      case 'POST /api/auth/verify-email': {
+        const session = this.sessionFor(request.headers()['authorization']);
+        if (!session) return status(route, 401);
+        const user = this.userById(session.userId);
+        if (!user.emailVerified && this.verifyTokens.get(body?.token ?? '') !== user.userId) return status(route, 400);
+        user.emailVerified = true;
+        return status(route, 204);
       }
       case 'POST /api/auth/logout': {
         const session = this.sessionFor(request.headers()['authorization']);
@@ -146,7 +163,7 @@ export class FakeBackend {
     };
     const active = [...this.sessions.values()].filter((s) => !s.revoked).reverse();
     const userJson = (user: User) => ({
-      id: user.userId, email: user.email, emailVerified: true, displayName: user.displayName,
+      id: user.userId, email: user.email, emailVerified: user.emailVerified, displayName: user.displayName,
       platformRole: user.admin ? 'admin' : 'user', createdAt: user.createdAt,
       lastActiveAt: active.find((s) => s.userId === user.userId)?.createdAt ?? null, organizations: [],
     });

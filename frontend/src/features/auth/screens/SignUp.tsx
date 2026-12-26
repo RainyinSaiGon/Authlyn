@@ -12,7 +12,7 @@ import { authErrorMessage, hasStatus } from '@/features/auth/errors';
 import { signUpSchema, type SignUpValues } from '@/features/auth/schemas';
 import { saveSession } from '@/features/auth/session';
 
-export const AFTER_SIGN_UP_PATH = '/account/profile';
+export const AFTER_SIGN_UP_PATH = '/auth/verify-email';
 
 export function SignUp() {
   const navigate = useNavigate();

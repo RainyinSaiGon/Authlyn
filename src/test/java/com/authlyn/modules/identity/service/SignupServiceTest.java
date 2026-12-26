@@ -47,7 +47,8 @@ class SignupServiceTest {
         when(refreshTokenRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         service = new SignupService(userRepository, sessionRepository, refreshTokenRepository,
-                new BCryptPasswordEncoder(4), jwtTokenService, new AuthlynJwtProperties());
+                new BCryptPasswordEncoder(4), jwtTokenService,
+                mock(EmailVerificationService.class), new AuthlynJwtProperties());
     }
 
     @Test
@@ -58,6 +59,7 @@ class SignupServiceTest {
         SignupResponse response = service.signup(new SignupRequest("user@example.com", "password123", "Alice"), "test-agent");
 
         assertNotNull(response.userId());
+        assertNotNull(response.sessionId());
         assertEquals("access-token", response.accessToken());
         assertNotNull(response.refreshToken());
         assertNotNull(response.createdAt());

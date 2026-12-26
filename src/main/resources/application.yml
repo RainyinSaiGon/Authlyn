@@ -41,6 +41,10 @@ spring:
           auth: ${AUTHLYN_MAIL_SMTP_AUTH:false}
           starttls:
             enable: ${AUTHLYN_MAIL_STARTTLS:false}
+          # JavaMail waits forever by default.
+          connectiontimeout: 5000
+          timeout: 5000
+          writetimeout: 5000
 
   ai:
     openai:
@@ -81,6 +85,10 @@ management:
     health:
       probes:
         enabled: true
+  health:
+    mail:
+      # Otherwise /actuator/health is DOWN wherever no mail server is configured.
+      enabled: ${AUTHLYN_MAIL_ENABLED:false}
 
 authlyn:
   jwt:
@@ -88,6 +96,7 @@ authlyn:
     access-token-minutes: ${AUTHLYN_ACCESS_TOKEN_MINUTES:15}
     refresh-token-days: ${AUTHLYN_REFRESH_TOKEN_DAYS:30}
     password-reset-token-minutes: ${AUTHLYN_PASSWORD_RESET_TOKEN_MINUTES:60}
+    email-verification-token-hours: ${AUTHLYN_EMAIL_VERIFICATION_TOKEN_HOURS:24}
     # Local dev only. Without a configured key, startup fails unless this is true.
     allow-ephemeral-key: ${AUTHLYN_JWT_ALLOW_EPHEMERAL_KEY:false}
   security:
@@ -96,8 +105,14 @@ authlyn:
   admin:
     # Users promoted to platform admin at startup, if their email is verified. Comma-separated.
     bootstrap-emails: ${AUTHLYN_BOOTSTRAP_ADMIN_EMAILS:}
+  mail:
+    # false: no email is sent (NoopMailService).
+    enabled: ${AUTHLYN_MAIL_ENABLED:false}
+    from: ${AUTHLYN_MAIL_FROM:Authlyn <no-reply@localhost>}
   feature-flags:
     source: ${AUTHLYN_FEATURE_FLAG_SOURCE:local}
   web:
+    # Where links in emails point.
+    frontend-url: ${AUTHLYN_FRONTEND_URL:http://localhost:5173}
     allowed-origins: ${AUTHLYN_ALLOWED_ORIGINS:http://localhost:5173}
     oauth2-redirect-uri: ${AUTHLYN_OAUTH2_REDIRECT_URI:http://localhost:5173/oauth/callback}

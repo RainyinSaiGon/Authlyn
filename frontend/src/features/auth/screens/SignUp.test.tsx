@@ -11,7 +11,7 @@ function renderSignUp() {
     <MemoryRouter initialEntries={['/auth/sign-up']}>
       <Routes>
         <Route path="/auth/sign-up" element={<SignUp />} />
-        <Route path={AFTER_SIGN_UP_PATH} element={<p>Profile page</p>} />
+        <Route path={AFTER_SIGN_UP_PATH} element={<p>Verify email page</p>} />
       </Routes>
     </MemoryRouter>
   );
@@ -47,7 +47,7 @@ describe('SignUp', () => {
     expect(within(rules).getByText(/8 to 128 characters/i)).toHaveTextContent('(not met)');
   });
 
-  it('creates the account, stores the session and goes to the profile', async () => {
+  it('creates the account, stores the session and goes to the verify email page', async () => {
     let body: unknown;
     server.use(
       http.post('*/api/public/auth/signup', async ({ request }) => {
@@ -65,7 +65,7 @@ describe('SignUp', () => {
     await user.type(passwordInput(), 'Str0ng-pass');
     await user.click(screen.getByRole('button', { name: /create account/i }));
 
-    expect(await screen.findByText('Profile page')).toBeInTheDocument();
+    expect(await screen.findByText('Verify email page')).toBeInTheDocument();
     // A blank display name is left out rather than sent as "".
     expect(body).toEqual({ email: 'new@pagoda.dev', password: 'Str0ng-pass' });
     expect(localStorage.getItem(ACCESS_TOKEN_KEY)).toBe('new-access');

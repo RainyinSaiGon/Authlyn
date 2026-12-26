@@ -56,6 +56,7 @@ Client → POST /api/public/auth/signup
   → persist User
   → create Session + RefreshToken
   → issue access JWT with sid claim
+  → email a verification link (see Email Verification)
   → 201 {userId, sessionId, accessToken, refreshToken, createdAt}
 ```
 
@@ -129,7 +130,7 @@ Client → POST /api/auth/logout-all
 Client → POST /api/public/auth/password-reset/request
   → normalize email
   → if user exists: revoke prior reset tokens, generate opaque token, SHA-256 hash + persist
-  → send reset email via mail service (stubbed in dev)
+  → send reset email via mail service, after commit
   → 204 (constant shape — no account enumeration)
 
 Client → POST /api/public/auth/password-reset/confirm
@@ -140,6 +141,21 @@ Client → POST /api/public/auth/password-reset/confirm
   → mark token used_at = now; revoke sibling tokens
   → revoke all sessions + refresh tokens for user
   → mirror all sessions to Redis blacklist
+  → 204
+```
+
+### Email Verification
+
+```text
+Client → POST /api/auth/verify-email  (bearer)
+  → 204 if the user's email is already verified
+  → look up token by SHA-256 hash (400 if not found, expired, or sent to another user)
+  → set users.email_verified, delete the user's verification tokens, write user.email_verified to audit_logs
+  → 204
+
+Client → POST /api/auth/verify-email/resend  (bearer)
+  → 429 if a link was sent in the last minute, or five in the last 24 hours
+  → generate opaque token, SHA-256 hash + persist, email the link
   → 204
 ```
 

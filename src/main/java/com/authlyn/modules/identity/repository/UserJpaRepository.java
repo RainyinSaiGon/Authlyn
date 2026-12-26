@@ -7,10 +7,13 @@ import java.util.UUID;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import com.authlyn.modules.identity.domain.UserEntity;
+
+import jakarta.persistence.LockModeType;
 
 public interface UserJpaRepository extends JpaRepository<UserEntity, UUID>, JpaSpecificationExecutor<UserEntity> {
 
@@ -32,4 +35,9 @@ public interface UserJpaRepository extends JpaRepository<UserEntity, UUID>, JpaS
             ORDER BY created_at::date
             """, nativeQuery = true)
     List<Object[]> countByDaySince(@Param("since") Instant since);
+
+    /** Locks the row until the transaction ends, so concurrent requests for one user run one after the other. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT u FROM UserEntity u WHERE u.id = :id")
+    Optional<UserEntity> findByIdForUpdate(@Param("id") UUID id);
 }

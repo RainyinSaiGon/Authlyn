@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { AccountShell } from '@/components/layout/AccountShell';
 import { signOut } from '@/features/auth/api/accountApi';
 import { useCurrentUser } from '@/features/auth/hooks/useCurrentUser';
@@ -57,6 +57,9 @@ function ProfileHeader() {
         {user.email}
         {!user.emailVerified && ' (unverified)'} — since {SINCE_FORMAT.format(new Date(user.createdAt))}
       </div>
+      {!user.emailVerified && user.email && (
+        <Link to="/auth/verify-email" className="text-accent text-[12.5px]">Confirm your email</Link>
+      )}
     </div>
   );
 }

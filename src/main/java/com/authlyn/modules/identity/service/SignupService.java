@@ -31,6 +31,7 @@ public class SignupService {
     private final RefreshTokenJpaRepository refreshTokenRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenService jwtTokenService;
+    private final EmailVerificationService emailVerificationService;
     private final AuthlynJwtProperties properties;
 
     public SignupService(UserJpaRepository userRepository,
@@ -38,12 +39,14 @@ public class SignupService {
                          RefreshTokenJpaRepository refreshTokenRepository,
                          PasswordEncoder passwordEncoder,
                          JwtTokenService jwtTokenService,
+                         EmailVerificationService emailVerificationService,
                          AuthlynJwtProperties properties) {
         this.userRepository = userRepository;
         this.sessionRepository = sessionRepository;
         this.refreshTokenRepository = refreshTokenRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtTokenService = jwtTokenService;
+        this.emailVerificationService = emailVerificationService;
         this.properties = properties;
     }
 
@@ -87,6 +90,8 @@ public class SignupService {
 
         String accessToken = jwtTokenService.issueAccessToken(user.getId(), session.getId());
 
-        return new SignupResponse(user.getId(), accessToken, rawToken, now);
+        emailVerificationService.sendLink(user);
+
+        return new SignupResponse(user.getId(), session.getId(), accessToken, rawToken, now);
     }
 }

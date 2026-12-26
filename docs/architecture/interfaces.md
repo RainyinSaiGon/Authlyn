@@ -134,6 +134,9 @@ record MailMessage(
 )
 ```
 
+- `SmtpMailService` (when `authlyn.mail.enabled=true`) renders `src/main/resources/mail/<templateName>.txt` and sends it in the background after the caller's transaction commits. A failed send is logged and never fails the request.
+- `NoopMailService` (the default) sends nothing.
+
 ### 1.5 Redis-Based Shared Stores
 
 ```Java
@@ -271,6 +274,8 @@ POST /api/auth/logout          -> LogoutService.logout
 POST /api/auth/logout-all      -> LogoutService.logoutAll
 POST /api/public/auth/password-reset/request -> PasswordResetService.requestReset
 POST /api/public/auth/password-reset/confirm -> PasswordResetService.confirmReset
+POST /api/auth/verify-email        -> EmailVerificationService.verify
+POST /api/auth/verify-email/resend -> EmailVerificationService.resend
 ```
 
 ---

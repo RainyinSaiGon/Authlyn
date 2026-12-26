@@ -31,6 +31,7 @@ export function hasStatus(error: unknown, status: number): boolean {
 /** Only same-app paths are allowed as a post-sign-in destination (no open redirects). */
 export function safeReturnPath(path: string | undefined, fallback = '/account/profile'): string {
   if (!path || !path.startsWith('/') || path.startsWith('//') || path.startsWith('/\\')) return fallback;
-  if (path.startsWith('/auth/')) return fallback;
+  // Auth pages are for signed-out users, except confirming an email, which needs a session.
+  if (path.startsWith('/auth/') && !path.startsWith('/auth/verify-email?')) return fallback;
   return path;
 }

@@ -12,7 +12,7 @@ async function signIn(page: Page, email = EMAIL, password = PASSWORD) {
 
 const profileHeading = (page: Page, name = 'Maya Tran') => page.getByRole('heading', { level: 1, name });
 
-test('a new user signs up, lands on their profile and signs out', async ({ page, backend }) => {
+test('a new user signs up, confirms their email from the link and signs out', async ({ page, backend }) => {
   await page.goto('/auth/sign-up');
   await page.getByLabel('Display name (optional)').fill('Maya Tran');
   await page.getByLabel('Email').fill(EMAIL);
@@ -20,8 +20,16 @@ test('a new user signs up, lands on their profile and signs out', async ({ page,
   await expect(page.getByRole('list', { name: 'Requirements' }).getByText('(not met)')).toHaveCount(0);
   await page.getByRole('button', { name: 'Create account' }).click();
 
-  await expect(page).toHaveURL(/\/account\/profile$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Check your inbox' })).toBeVisible();
+  await expect(page.getByText(EMAIL)).toBeVisible();
+
+  await page.goto(`/auth/verify-email?token=${backend.verifyTokenFor(EMAIL)}`);
+  await expect(page.getByRole('heading', { level: 1, name: 'Email confirmed' })).toBeVisible();
+  await expect(page).toHaveURL(/\/auth\/verify-email$/);
+
+  await page.getByRole('link', { name: 'Continue to your account' }).click();
   await expect(profileHeading(page)).toBeVisible();
+  await expect(page.getByText('(unverified)')).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page).toHaveURL(/\/auth\/sign-in$/);

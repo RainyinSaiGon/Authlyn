@@ -38,7 +38,7 @@ npm run test:e2e       # Playwright browser tests on the production build (first
 
 ### Infrastructure
 ```bash
-docker compose up -d    # Start Redis only (required for session revocation; PostgreSQL is Neon — external)
+docker compose up -d    # Start Redis (required for session revocation) and Mailpit (local inbox, http://localhost:8025); PostgreSQL is Neon — external
 docker compose down -v  # Stop and wipe volumes
 ```
 
@@ -51,7 +51,7 @@ docker compose down -v  # Stop and wipe volumes
 
 Key env vars: `AUTHLYN_DB_URL`, `AUTHLYN_DB_USERNAME`, `AUTHLYN_DB_PASSWORD`, `AUTHLYN_REDIS_HOST/PORT/PASSWORD`. See `.env.example` for the full list.
 
-Redis is now part of the auth runtime: revoked sessions are mirrored into Redis, and protected JWTs are checked against that session-state cache. Password-reset delivery is stubbed through a mail service abstraction.
+Redis is now part of the auth runtime: revoked sessions are mirrored into Redis, and protected JWTs are checked against that session-state cache. Emails go through `MailService`: `SmtpMailService` when `AUTHLYN_MAIL_ENABLED=true`, otherwise nothing is sent.
 
 ## Architecture
 
@@ -71,7 +71,9 @@ New features belong in `modules.<domain>`. Cross-cutting concerns (security, con
 - **`JwtSessionStateValidator`** — rejects access tokens whose session id has been revoked in Redis
 - **`RedisSessionStateService`** — stores session revocation markers in Redis
 - **`JwtTokenService`** — issues access tokens with session (`sid`) claims
-- **`PasswordResetService`** — issues one-time password reset tokens, stubs mail delivery, and revokes active sessions on confirmation
+- **`PasswordResetService`** — issues one-time password reset tokens, emails the link, and revokes active sessions on confirmation
+- **`EmailVerificationService`** — emails a link at signup; confirming it needs a signed-in session for the same account (see `docs/architecture/security.md`)
+- **`SmtpMailService`** — renders `src/main/resources/mail/*.txt` and sends in the background after the transaction commits; a failed send is only logged
 - **`RsaKeyService`** — loads RSA keys from inline PEM, file path, or classpath; fails startup if none is configured, unless `AUTHLYN_JWT_ALLOW_EPHEMERAL_KEY=true` (local dev/tests) allows a random per-process key
 - **`JwksController`** — serves `/.well-known/jwks.json` from the public key derived by `RsaKeyService`
 - **`SignupService` / `LoginService` / `RefreshService` / `LogoutService`** — implement the current auth flow, including refresh rotation, reuse detection, and logout/logout-all revocation
@@ -93,7 +95,7 @@ New features belong in `modules.<domain>`. Cross-cutting concerns (security, con
 - `shared/api/http.ts` — the one fetch wrapper (`request<T>`, plus `HttpError` with `status` and `NetworkError`). UI code branches on status codes, never on error bodies
 - `features/auth/` — the auth core: `api/authApi.ts` (public endpoints), `api/accountApi.ts` (bearer endpoints, `signOut`), `authorizedRequest.ts` (bearer + single-flight silent refresh, cross-tab Web Lock so a refresh token is never replayed), `session.ts` (localStorage session store, `useSession()` via `useSyncExternalStore`), `schemas.ts` (zod; `PASSWORD_RULES` mirrors the backend `StrongPasswordValidator`)
 - Forms use react-hook-form + zod through `components/form/FormTextField`; form-level errors use `FormAlert` (`role="alert"`)
-- Sign in, sign up, forgot/reset password, the OAuth callback and the Profile header talk to the backend; so do the admin Overview, Users, User detail, Sessions, Organizations, Roles, Audit Log and JWKS screens (`features/admin/api/adminApi.ts`, `hooks/useAdminResource.ts`, `components/AdminList.tsx`). The other screens are still static mockups; admin ones pass `sampleData` to `AdminShell`, which labels them. Drop it when you connect one. Tokens live in `localStorage` until the planned BFF moves them into HttpOnly cookies
+- Sign in, sign up, forgot/reset password, verify email, the OAuth callback and the Profile header talk to the backend; so do the admin Overview, Users, User detail, Sessions, Organizations, Roles, Audit Log and JWKS screens (`features/admin/api/adminApi.ts`, `hooks/useAdminResource.ts`, `components/AdminList.tsx`). The other screens are still static mockups; admin ones pass `sampleData` to `AdminShell`, which labels them. Drop it when you connect one. Tokens live in `localStorage` until the planned BFF moves them into HttpOnly cookies
 - `shared/config/env.ts` — normalizes `VITE_API_BASE_URL` (trailing-slash handling)
 - `shared/types/` — TypeScript contracts shared across features
 - Path alias `@` resolves to `./src` (e.g., `@/features/auth`)

@@ -103,6 +103,8 @@ Password rules: 8–128 characters, must contain uppercase, lowercase, digit, an
 - `400` validation (including weak password)
 - `409` email already exists
 
+The account starts with `emailVerified: false`, and a verification link is emailed (section 2.9).
+
 ### 2.2 Login
 
 - **Method/Path:** `POST /api/public/auth/login`
@@ -235,7 +237,7 @@ Password rules: 8–128 characters, must contain uppercase, lowercase, digit, an
 #### Password-reset-request success
 
 - `204 No Content` (constant shape — no account enumeration)
-- The email must link to the frontend at `/auth/reset-password?token=<resetToken>`. The page removes the token from the address bar as soon as it loads. (Mail delivery is still stubbed; `NoopMailService` only logs.)
+- The email must link to the frontend at `/auth/reset-password?token=<resetToken>`. The page removes the token from the address bar as soon as it loads. Emails are sent only when `AUTHLYN_MAIL_ENABLED=true`.
 
 ### 2.8 Password Reset Confirm
 
@@ -263,6 +265,39 @@ Password rules: 8–128 characters, must contain uppercase, lowercase, digit, an
 
 - `400` invalid payload or weak password
 - `401` invalid / expired / already-used token
+
+### 2.9 Verify Email
+
+- **Method/Path:** `POST /api/auth/verify-email`
+- **Auth:** `bearer-user`
+- **Mapped service:** `EmailVerificationService.verify`
+- The email links to the frontend at `/auth/verify-email?token=<token>`. Links work for 24 hours, and an older link still works after a new one is sent.
+- The caller must be signed in to the account the link was sent for. Without that, someone could sign up with another person's address, wait for that person to click the link, and keep a verified account protected by their own password.
+
+#### Verify-email request
+
+```json
+{ "token": "opaque-token" }
+```
+
+#### Verify-email success
+
+- `204 No Content`, also when the email is already verified
+
+#### Verify-email expected errors
+
+- `400` invalid or expired token, or a token sent to another account
+- `401` missing/invalid/revoked bearer token
+
+### 2.10 Send the Verification Email Again
+
+- **Method/Path:** `POST /api/auth/verify-email/resend`
+- **Auth:** `bearer-user`
+- **Mapped service:** `EmailVerificationService.resend`
+- **Rate limit:** one email per minute and five per 24 hours for each user, counting the one from signup
+- `204 No Content`; nothing is sent if the email is already verified
+- `400` the account has no email address (some GitHub accounts)
+- `429` rate limit exceeded
 
 ---
 
@@ -624,6 +659,7 @@ Out-of-range parameters return `400`.
 | `session.admin_revoked` | an admin revokes a session | `sessionId` |
 | `session.refresh_reuse_detected` | a used refresh token is replayed, which revokes the session; once per token | `sessionId` |
 | `user.password_reset` | a user sets a new password from a reset link | |
+| `user.email_verified` | a user opens the link sent to their email | |
 | `user.platform_admin_granted` | startup promotes a bootstrap admin (no actor) | |
 | `organization.created` | | `slug` |
 | `organization.member_added` | | |

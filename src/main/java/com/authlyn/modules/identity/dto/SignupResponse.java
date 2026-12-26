@@ -5,6 +5,7 @@ import java.util.UUID;
 
 public record SignupResponse(
         UUID userId,
+        UUID sessionId,
         String accessToken,
         String refreshToken,
         Instant createdAt

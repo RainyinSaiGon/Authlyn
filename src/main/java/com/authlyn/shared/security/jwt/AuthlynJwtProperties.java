@@ -30,6 +30,9 @@ public class AuthlynJwtProperties {
     @Min(1)
     private long passwordResetTokenMinutes = 60;
 
+    @Min(1)
+    private long emailVerificationTokenHours = 24;
+
     private String privateKey;
     private String privateKeyPath;
     private String publicKey;
@@ -40,6 +43,14 @@ public class AuthlynJwtProperties {
      * each instance would sign with its own key, so tokens fail across replicas and after restart.
      */
     private boolean allowEphemeralKey = false;
+
+    public long getEmailVerificationTokenHours() {
+        return emailVerificationTokenHours;
+    }
+
+    public void setEmailVerificationTokenHours(long emailVerificationTokenHours) {
+        this.emailVerificationTokenHours = emailVerificationTokenHours;
+    }
 
     public boolean isAllowEphemeralKey() {
         return allowEphemeralKey;
