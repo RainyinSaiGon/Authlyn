@@ -1,35 +1,54 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
 import { MemoryRouter } from 'react-router-dom';
+import { signInAsAdmin } from '@/test/adminToken';
+import { adminPage, adminSessions } from '@/test/msw/handlers';
+import { server } from '@/test/msw/server';
 import { AdminSessions } from './AdminSessions';
 
-function renderIt() {
-  return render(<MemoryRouter><AdminSessions /></MemoryRouter>);
-}
+beforeEach(signInAsAdmin);
 
-test('renders page title', () => {
+const renderIt = () => render(<MemoryRouter><AdminSessions /></MemoryRouter>);
+
+test('lists sessions and never offers to revoke the one in use', async () => {
   renderIt();
-  expect(screen.getAllByText('Sessions').length).toBeGreaterThanOrEqual(1);
+  const own = await screen.findByRole('row', { name: /Maya Tran/ });
+  expect(within(own).getByText('Chrome · macOS')).toBeInTheDocument();
+  expect(within(own).getByText('This session')).toBeInTheDocument();
+  expect(within(own).queryByRole('button')).not.toBeInTheDocument();
+  const other = screen.getByRole('row', { name: /jon@pagoda.dev/ });
+  expect(within(other).getByText('Not recorded')).toBeInTheDocument();
+  expect(within(other).getByRole('button', { name: /Revoke/ })).toBeInTheDocument();
 });
 
-test('renders stat cards', () => {
+test('revoking asks first, then removes the session', async () => {
+  const revoked: unknown[] = [];
+  server.use(
+    http.get('*/api/admin/sessions', () =>
+      HttpResponse.json(adminPage(adminSessions.filter((s) => !revoked.includes(s.id))))),
+    http.delete('*/api/admin/sessions/:id', ({ params }) => {
+      revoked.push(params.id);
+      return new HttpResponse(null, { status: 204 });
+    }),
+  );
   renderIt();
-  expect(screen.getByText('ACTIVE NOW')).toBeInTheDocument();
-  expect(screen.getByText('ANOMALIES FLAGGED')).toBeInTheDocument();
-  expect(screen.getByText('AVG DURATION')).toBeInTheDocument();
+  await userEvent.click(await screen.findByRole('button', { name: /Revoke jon@pagoda.dev/ }));
+  await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+  expect(revoked).toEqual([]);
+
+  await userEvent.click(screen.getByRole('button', { name: /Revoke jon@pagoda.dev/ }));
+  await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Revoke session' }));
+  await waitFor(() => expect(screen.queryByText('jon@pagoda.dev')).not.toBeInTheDocument());
+  expect(revoked).toEqual(['session-2']);
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 });
 
-test('renders session rows', () => {
+test('a failed revoke keeps the dialog open and says why', async () => {
+  server.use(http.delete('*/api/admin/sessions/:id', () => new HttpResponse(null, { status: 503 })));
   renderIt();
-  expect(screen.getAllByText('Maya Tran').length).toBeGreaterThanOrEqual(1);
-  expect(screen.getAllByText('Jon Park').length).toBeGreaterThanOrEqual(1);
-});
-
-test('renders anomaly status pill', () => {
-  renderIt();
-  expect(screen.getByText('Anomaly')).toBeInTheDocument();
-});
-
-test('renders active status pills', () => {
-  renderIt();
-  expect(screen.getAllByText('Active').length).toBeGreaterThan(0);
+  await userEvent.click(await screen.findByRole('button', { name: /Revoke jon@pagoda.dev/ }));
+  await userEvent.click(screen.getByRole('button', { name: 'Revoke session' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent(/temporarily unavailable/);
+  expect(screen.getByRole('button', { name: 'Revoke session' })).toBeEnabled();
 });

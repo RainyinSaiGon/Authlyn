@@ -7,11 +7,12 @@ import type { BrowserContext, Route } from '@playwright/test';
  * - access and refresh tokens are issued per session; refresh tokens are single use and
  *   rotate, and replaying one revokes the session (reuse detection, like the backend);
  * - `/api/me` only accepts a live access token for a live session;
+ * - admins' access tokens carry the `admin` scope, and `/api/admin/**` answers 403 without it;
  * - password reset issues a one-time token and revokes every session on success.
  */
 
-type User = { userId: string; email: string; password: string; displayName: string | null; createdAt: string };
-type Session = { sessionId: string; userId: string; revoked: boolean };
+type User = { userId: string; email: string; password: string; displayName: string | null; createdAt: string; admin: boolean };
+type Session = { sessionId: string; userId: string; revoked: boolean; createdAt: string; userAgent: string | null };
 
 export class FakeBackend {
   private users = new Map<string, User>();
@@ -26,9 +27,9 @@ export class FakeBackend {
   /** Requests the fake has no handler for. A test should end with this empty. */
   readonly unhandled: string[] = [];
 
-  addUser(email: string, password: string, displayName: string | null = null): User {
+  addUser(email: string, password: string, displayName: string | null = null, admin = false): User {
     const user: User = {
-      userId: `user-${++this.counter}`, email, password, displayName, createdAt: '2024-03-12T00:00:00Z',
+      userId: `user-${++this.counter}`, email, password, displayName, createdAt: '2024-03-12T00:00:00Z', admin,
     };
     this.users.set(email, user);
     return user;
@@ -62,18 +63,19 @@ export class FakeBackend {
     const path = new URL(request.url()).pathname;
     const key = `${request.method()} ${path}`;
     this.calls[key] = (this.calls[key] ?? 0) + 1;
+    if (path.startsWith('/api/admin/')) return this.handleAdmin(route, key, path);
     const body = request.postDataJSON() as Record<string, string> | null;
 
     switch (key) {
       case 'POST /api/public/auth/signup': {
         if (this.users.has(body?.email ?? '')) return status(route, 409);
         const user = this.addUser(body!.email!, body!.password!, body?.displayName ?? null);
-        return json(route, 201, { ...this.startSession(user), createdAt: user.createdAt });
+        return json(route, 201, { ...this.startSession(user, request.headers()['user-agent']), createdAt: user.createdAt });
       }
       case 'POST /api/public/auth/login': {
         const user = this.users.get(body?.email ?? '');
         if (!user || user.password !== body?.password) return status(route, 401);
-        return json(route, 200, { ...this.startSession(user), expiresAt: '2030-01-01T00:00:00Z' });
+        return json(route, 200, { ...this.startSession(user, request.headers()['user-agent']), expiresAt: '2030-01-01T00:00:00Z' });
       }
       case 'POST /api/public/auth/refresh': {
         const entry = this.refreshTokens.get(body?.refreshToken ?? '');
@@ -90,7 +92,7 @@ export class FakeBackend {
       case 'GET /api/me': {
         const session = this.sessionFor(request.headers()['authorization']);
         if (!session) return status(route, 401);
-        const user = [...this.users.values()].find((u) => u.userId === session.userId)!;
+        const user = this.userById(session.userId);
         return json(route, 200, {
           userId: user.userId, email: user.email, emailVerified: true,
           displayName: user.displayName, createdAt: user.createdAt,
@@ -123,14 +125,72 @@ export class FakeBackend {
     }
   }
 
-  private startSession(user: User) {
+  /** The admin console (§6A). Search, paging and organizations are left to the backend's own tests. */
+  private handleAdmin(route: Route, key: string, path: string): Promise<void> {
+    const caller = this.sessionFor(route.request().headers()['authorization']);
+    if (!caller) return status(route, 401);
+    if (!this.userById(caller.userId).admin) return status(route, 403);
+
+    const sessionJson = (s: Session) => {
+      const user = this.userById(s.userId);
+      return {
+        id: s.sessionId, userId: user.userId, email: user.email, displayName: user.displayName, userAgent: s.userAgent,
+        createdAt: s.createdAt, lastSeenAt: s.createdAt, expiresAt: '2030-01-01T00:00:00Z',
+      };
+    };
+    const active = [...this.sessions.values()].filter((s) => !s.revoked).reverse();
+    const userJson = (user: User) => ({
+      id: user.userId, email: user.email, emailVerified: true, displayName: user.displayName,
+      platformRole: user.admin ? 'admin' : 'user', createdAt: user.createdAt,
+      lastActiveAt: active.find((s) => s.userId === user.userId)?.createdAt ?? null, organizations: [],
+    });
+    const page = (items: unknown[]) => ({ items, page: 0, size: 20, totalItems: items.length, totalPages: 1 });
+
+    if (key === 'GET /api/admin/stats') {
+      return json(route, 200, {
+        users: this.users.size, newUsersLast7Days: 0, organizations: 0, activeSessions: active.length,
+        signInsLast24Hours: this.sessions.size,
+        signInsByDay: [{ date: new Date().toISOString().slice(0, 10), count: this.sessions.size }],
+        recentSignIns: active.slice(0, 5).map(sessionJson).map(({ id, userId, email, displayName, createdAt }) => (
+          { sessionId: id, userId, email, displayName, signedInAt: createdAt }
+        )),
+      });
+    }
+    if (key === 'GET /api/admin/users') return json(route, 200, page([...this.users.values()].map(userJson)));
+    if (key === 'GET /api/admin/sessions') return json(route, 200, page(active.map(sessionJson)));
+
+    const [, , , collection, id] = path.split('/');
+    if (collection === 'users' && route.request().method() === 'GET') {
+      const user = [...this.users.values()].find((u) => u.userId === id);
+      if (!user) return status(route, 404);
+      return json(route, 200, {
+        ...userJson(user), signInMethods: ['password'],
+        sessions: active.filter((s) => s.userId === id).map(sessionJson),
+      });
+    }
+    if (collection === 'sessions' && route.request().method() === 'DELETE') {
+      const session = this.sessions.get(id ?? '');
+      if (!session) return status(route, 404);
+      session.revoked = true;
+      return status(route, 204);
+    }
+    this.unhandled.push(key);
+    return status(route, 404);
+  }
+
+  private userById(userId: string): User {
+    return [...this.users.values()].find((u) => u.userId === userId)!;
+  }
+
+  private startSession(user: User, userAgent: string | null = null) {
     const sessionId = `session-${++this.counter}`;
-    this.sessions.set(sessionId, { sessionId, userId: user.userId, revoked: false });
+    this.sessions.set(sessionId, { sessionId, userId: user.userId, revoked: false, createdAt: new Date().toISOString(), userAgent });
     return { userId: user.userId, sessionId, ...this.issueTokens(sessionId) };
   }
 
   private issueTokens(sessionId: string) {
-    const accessToken = `access-${++this.counter}`;
+    const admin = this.userById(this.sessions.get(sessionId)!.userId).admin;
+    const accessToken = fakeJwt({ jti: `access-${++this.counter}`, sid: sessionId, ...(admin && { scope: 'admin' }) });
     const refreshToken = `refresh-${++this.counter}`;
     this.accessTokens.set(accessToken, sessionId);
     this.refreshTokens.set(refreshToken, { sessionId, used: false });
@@ -142,6 +202,12 @@ export class FakeBackend {
     const session = this.sessions.get(this.accessTokens.get(token) ?? '');
     return session && !session.revoked ? session : undefined;
   }
+}
+
+/** An unsigned token with the claims the frontend reads. */
+function fakeJwt(claims: object): string {
+  const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  return `${encode({ alg: 'none' })}.${encode(claims)}.`;
 }
 
 function json(route: Route, statusCode: number, body: unknown) {

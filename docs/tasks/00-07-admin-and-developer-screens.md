@@ -1,8 +1,8 @@
 # [Task] Admin Console and Developer Screens
 
 > **Implementation Rules**
-> 1. Every admin route must be gated behind an admin role check — read the `roles` claim from the JWT and redirect to `/` if the `admin` role is absent.
-> 2. All table data, chart data, and log entries are placeholder/mock values; do not fetch from the backend until the relevant backend tasks (05-xx, 11-xx) are connected.
+> 1. Every admin route must be gated behind an admin role check — read the `scope` claim from the JWT and redirect to `/` if it lacks `admin`.
+> 2. All table data, chart data, and log entries are placeholder/mock values; do not fetch from the backend until the relevant backend tasks (05-xx, 11-xx) are connected. Overview, Users, User detail and Sessions are connected (api-endpoints.md section 6A); the other admin screens show a "Sample data" label until they are.
 > 3. Edge-state screens (404, 500, maintenance) must be standalone — they must render without any shell or auth dependency.
 
 ## GitHub Issue

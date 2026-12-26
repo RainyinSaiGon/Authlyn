@@ -1,12 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
+import { fakeAccessToken } from '@/test/adminToken';
 import { RequireAdmin } from './RequireAdmin';
-
-function makeToken(roles: string[]): string {
-  const header  = btoa(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
-  const payload = btoa(JSON.stringify({ sub: 'usr_01', roles }));
-  return `${header}.${payload}.fakesig`;
-}
 
 function renderWithRouter(token: string | null) {
   if (token) {
@@ -37,15 +32,20 @@ afterEach(() => {
 });
 
 describe('RequireAdmin', () => {
-  it('renders children when token contains admin role', () => {
-    renderWithRouter(makeToken(['admin']));
+  it('renders children when token has the admin scope', () => {
+    renderWithRouter(fakeAccessToken({ scope: 'openid admin' }));
     expect(screen.getByText('Admin content')).toBeInTheDocument();
   });
 
-  it('redirects to / when token has no admin role', () => {
-    renderWithRouter(makeToken(['member']));
+  it('redirects to / when token lacks the admin scope', () => {
+    renderWithRouter(fakeAccessToken({ scope: 'admin:read administrator' }));
     expect(screen.getByText('Home page')).toBeInTheDocument();
     expect(screen.queryByText('Admin content')).not.toBeInTheDocument();
+  });
+
+  it('redirects to / when token has no scope claim', () => {
+    renderWithRouter(fakeAccessToken());
+    expect(screen.getByText('Home page')).toBeInTheDocument();
   });
 
   it('redirects to / when no token is present', () => {

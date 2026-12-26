@@ -41,7 +41,8 @@ export function JWKS() {
   return (
     <AdminShell
       active="jwks"
-      crumbs={['Pagoda', 'JWKS']}
+      sampleData
+      crumbs={['Admin console', 'JWKS']}
       title="JWKS"
       actions={<Button size="sm" icon="refresh">Rotate key</Button>}
     >

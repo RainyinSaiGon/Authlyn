@@ -1,7 +1,8 @@
 import { http, HttpResponse } from 'msw';
+import type { AdminPage, AdminSession, AdminStats, AdminUserDetail, AdminUserSummary } from '@/shared/types/admin';
 import type { CurrentUser, LoginResponse, RefreshResponse, SignupResponse } from '@/shared/types/auth';
 
-/** Fake backend for tests: happy paths for every Phase 1 identity endpoint. Override per test with `server.use`. */
+/** Fake backend for tests: happy paths for every identity and admin console endpoint. Override per test with `server.use`. */
 
 export const testUser: CurrentUser = {
   userId: 'user-1',
@@ -33,6 +34,46 @@ export const refreshResponse: RefreshResponse = {
   accessTokenExpiresAt: '2026-11-14T00:30:00Z',
 };
 
+export const adminSessions: AdminSession[] = [
+  {
+    id: 'session-1', userId: 'user-1', email: 'maya.tran@pagoda.dev', displayName: 'Maya Tran',
+    userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36',
+    createdAt: '2026-12-25T04:00:00Z', lastSeenAt: '2026-12-26T04:00:00Z', expiresAt: '2027-01-24T04:00:00Z',
+  },
+  {
+    id: 'session-2', userId: 'user-2', email: 'jon@pagoda.dev', displayName: null, userAgent: null,
+    createdAt: '2026-12-24T04:00:00Z', lastSeenAt: '2026-12-24T04:00:00Z', expiresAt: '2027-01-23T04:00:00Z',
+  },
+];
+
+export const adminUsers: AdminUserSummary[] = [
+  {
+    id: 'user-1', email: 'maya.tran@pagoda.dev', emailVerified: true, displayName: 'Maya Tran', platformRole: 'admin',
+    createdAt: '2024-03-12T00:00:00Z', lastActiveAt: '2026-12-26T04:00:00Z',
+    organizations: [{ id: 'org-1', name: 'Pagoda', slug: 'pagoda', membership: 'admin' }],
+  },
+  {
+    id: 'user-2', email: 'jon@pagoda.dev', emailVerified: false, displayName: null, platformRole: 'user',
+    createdAt: '2026-12-01T00:00:00Z', lastActiveAt: null, organizations: [],
+  },
+];
+
+export const adminUserDetail: AdminUserDetail = {
+  ...adminUsers[1]!, signInMethods: ['password', 'google'], sessions: [adminSessions[1]!],
+};
+
+export const adminStats: AdminStats = {
+  users: 1247, newUsersLast7Days: 42, organizations: 84, activeSessions: 214, signInsLast24Hours: 9,
+  signInsByDay: [{ date: '2026-12-25', count: 3 }, { date: '2026-12-26', count: 9 }],
+  recentSignIns: [
+    { sessionId: 'session-1', userId: 'user-1', email: 'maya.tran@pagoda.dev', displayName: 'Maya Tran', signedInAt: '2026-12-26T04:00:00Z' },
+  ],
+};
+
+export const adminPage = <T>(items: T[], over: Partial<AdminPage<T>> = {}): AdminPage<T> => ({
+  items, page: 0, size: 20, totalItems: items.length, totalPages: items.length ? 1 : 0, ...over,
+});
+
 export const handlers = [
   http.post('*/api/public/auth/login', () => HttpResponse.json(loginResponse)),
   http.post('*/api/public/auth/signup', () => HttpResponse.json(signupResponse, { status: 201 })),
@@ -43,4 +84,9 @@ export const handlers = [
   http.get('*/api/me', () => HttpResponse.json(testUser)),
   http.post('*/api/auth/logout', () => new HttpResponse(null, { status: 204 })),
   http.post('*/api/auth/logout-all', () => new HttpResponse(null, { status: 204 })),
+  http.get('*/api/admin/stats', () => HttpResponse.json(adminStats)),
+  http.get('*/api/admin/users', () => HttpResponse.json(adminPage(adminUsers))),
+  http.get('*/api/admin/users/:id', () => HttpResponse.json(adminUserDetail)),
+  http.get('*/api/admin/sessions', () => HttpResponse.json(adminPage(adminSessions))),
+  http.delete('*/api/admin/sessions/:id', () => new HttpResponse(null, { status: 204 })),
 ];

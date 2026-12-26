@@ -1,0 +1,62 @@
+import AxeBuilder from '@axe-core/playwright';
+import type { Page } from '@playwright/test';
+import { test, expect } from './support/fixtures';
+
+const PASSWORD = 'Correct-horse-1';
+
+async function signIn(page: Page, email: string) {
+  await page.goto('/auth/sign-in');
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page).toHaveURL(/\/account\/profile$/);
+}
+
+test('an admin finds a user and revokes their session, which signs them out', async ({ page, browser, backend }) => {
+  backend.addUser('admin@pagoda.dev', PASSWORD, 'Ada Admin', true);
+  backend.addUser('maya@pagoda.dev', PASSWORD, 'Maya Tran');
+
+  const mayasContext = await browser.newContext();
+  await backend.install(mayasContext);
+  const mayasPage = await mayasContext.newPage();
+  await signIn(mayasPage, 'maya@pagoda.dev');
+
+  await signIn(page, 'admin@pagoda.dev');
+  await page.goto('/admin');
+  await expect(page.getByRole('definition').first()).toHaveText('2'); // users
+
+  await page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'Users' }).click();
+  await page.getByRole('table').getByRole('link', { name: 'Maya Tran' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Maya Tran' })).toBeVisible();
+
+  await page.getByRole('tab', { name: 'Sessions' }).click();
+  await page.getByRole('button', { name: /^Revoke/ }).click();
+  await page.getByRole('button', { name: 'Revoke session' }).click();
+  await expect(page.getByText('No active sessions')).toBeVisible();
+
+  await mayasPage.reload();
+  await expect(mayasPage).toHaveURL(/\/auth\/sign-in$/);
+  await mayasContext.close();
+});
+
+test('an ordinary user is sent away from the admin console', async ({ page, backend }) => {
+  backend.addUser('maya@pagoda.dev', PASSWORD, 'Maya Tran');
+  await signIn(page, 'maya@pagoda.dev');
+  await page.goto('/admin/users');
+  await expect(page).toHaveURL(/\/$/);
+  expect(backend.count('GET /api/admin/users')).toBe(0);
+});
+
+test('the connected admin pages have no WCAG 2.2 A/AA violations in a real browser', async ({ page, backend }) => {
+  const admin = backend.addUser('admin@pagoda.dev', PASSWORD, 'Ada Admin', true);
+  await signIn(page, admin.email);
+  for (const path of ['/admin', '/admin/users', `/admin/users/${admin.userId}`, '/admin/sessions']) {
+    await page.goto(path);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+    const results = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+      .analyze();
+    expect(results.violations.map((v) => `${path} ${v.id}: ${v.help}`)).toEqual([]);
+  }
+});

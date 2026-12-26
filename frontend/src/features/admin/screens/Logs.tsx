@@ -34,7 +34,8 @@ export function Logs() {
   return (
     <AdminShell
       active="logs"
-      crumbs={['Pagoda', 'Logs']}
+      sampleData
+      crumbs={['Admin console', 'Logs']}
       title="Logs"
       actions={
         <>

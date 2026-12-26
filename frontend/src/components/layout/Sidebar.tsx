@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Icon } from '@/components/ui/Icon';
-import { Avatar } from '@/components/ui/Avatar';
 
 export interface NavItem {
   id: string;
@@ -77,18 +76,7 @@ export function Sidebar({ nav, active, footer }: SidebarProps) {
       ))}
       </nav>
       <div className="foot">
-        {footer ?? (
-          <div className="flex items-center gap-[10px]">
-            <Avatar name="Maya Tran" size="md" />
-            <div className="leading-[1.2]">
-              <div className="text-[13px] font-medium">Maya Tran</div>
-              <div className="text-[11px] text-fg-3 font-mono">
-                authlyn-eng
-              </div>
-            </div>
-            <Icon name="chev" size={14} className="ml-auto text-fg-3" />
-          </div>
-        )}
+        {footer}
       </div>
     </aside>
   );

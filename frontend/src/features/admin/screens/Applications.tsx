@@ -22,7 +22,8 @@ export function Applications() {
   return (
     <AdminShell
       active="apps"
-      crumbs={['Pagoda', 'Applications']}
+      sampleData
+      crumbs={['Admin console', 'Applications']}
       title="Applications"
       actions={<Button size="sm" icon="plus">New application</Button>}
     >

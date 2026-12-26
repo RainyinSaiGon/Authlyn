@@ -46,7 +46,8 @@ export function Webhooks() {
   return (
     <AdminShell
       active="webhooks"
-      crumbs={['Pagoda', 'Webhooks']}
+      sampleData
+      crumbs={['Admin console', 'Webhooks']}
       title="Webhooks"
       actions={<Button size="sm" icon="plus">New endpoint</Button>}
     >

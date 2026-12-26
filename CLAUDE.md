@@ -76,10 +76,12 @@ New features belong in `modules.<domain>`. Cross-cutting concerns (security, con
 - **`JwksController`** — serves `/.well-known/jwks.json` from the public key derived by `RsaKeyService`
 - **`SignupService` / `LoginService` / `RefreshService` / `LogoutService`** — implement the current auth flow, including refresh rotation, reuse detection, and logout/logout-all revocation
 - **`OAuth2LoginSuccessHandler` / `OAuthLoginCodeService`** — social login (Google/GitHub). The backend redirects to the frontend's `/oauth/callback?code=…` with a 60-second one-time code, which the frontend exchanges at `POST /api/public/auth/oauth/exchange`; tokens never go in URLs
+- **Platform admins** — `users.platform_role` (`PlatformRole`) puts the `admin` scope in access tokens, and `SecurityConfig` requires `SCOPE_admin` for `/api/admin/**`. `PlatformAdminBootstrap` promotes verified users listed in `AUTHLYN_BOOTSTRAP_ADMIN_EMAILS` at startup
+- **`AdminConsoleService`** (`modules.admin`) — read models and actions for the admin console; admin actions are recorded through `modules.platform`'s `AuditLogService`
 - **`LoginRateLimitFilter`** — per-IP login limit kept in Redis; `X-Forwarded-For` is trusted only from `AUTHLYN_TRUSTED_PROXY_CIDRS`
 - **`ChatbotService`** (Spring AI 2.0, OpenAI, pgvector) — admin assistant at `POST /api/admin/chatbot/ask` (SSE), gated by `SCOPE_admin`. Needs `OPENAI_API_KEY` and pgvector; H2 tests set `authlyn.chatbot.index-on-startup=false`, and chatbot tests are plain Mockito tests
 - **`AuthlynJwtProperties`** — binds `application.yml` JWT config (issuer, TTLs, key paths)
-- Flyway manages schema; JPA is set to `ddl-auto: validate` (never auto-generates tables). Migrations in `src/main/resources/db/migration/` (`V{n}__description.sql`)
+- Flyway manages schema (it needs `spring-boot-starter-flyway`; `flyway-core` alone runs nothing on Spring Boot 4). H2 tests build the schema from the entities instead, so check migrations and JSON columns against Postgres; JPA is set to `ddl-auto: validate` (never auto-generates tables). Migrations in `src/main/resources/db/migration/` (`V{n}__description.sql`)
 - Actuator exposes only `health`, `info`, and `prometheus` (readiness/liveness probes enabled for container orchestration)
 
 ### Frontend Feature Layout (`frontend/src/`)
@@ -91,7 +93,7 @@ New features belong in `modules.<domain>`. Cross-cutting concerns (security, con
 - `shared/api/http.ts` — the one fetch wrapper (`request<T>`, plus `HttpError` with `status` and `NetworkError`). UI code branches on status codes, never on error bodies
 - `features/auth/` — the auth core: `api/authApi.ts` (public endpoints), `api/accountApi.ts` (bearer endpoints, `signOut`), `authorizedRequest.ts` (bearer + single-flight silent refresh, cross-tab Web Lock so a refresh token is never replayed), `session.ts` (localStorage session store, `useSession()` via `useSyncExternalStore`), `schemas.ts` (zod; `PASSWORD_RULES` mirrors the backend `StrongPasswordValidator`)
 - Forms use react-hook-form + zod through `components/form/FormTextField`; form-level errors use `FormAlert` (`role="alert"`)
-- Sign in, sign up, forgot/reset password, the OAuth callback and the Profile header talk to the backend; the other screens are still static mockups. Tokens live in `localStorage` until the planned BFF moves them into HttpOnly cookies
+- Sign in, sign up, forgot/reset password, the OAuth callback and the Profile header talk to the backend; so do the admin Overview, Users, User detail and Sessions screens (`features/admin/api/adminApi.ts`, `hooks/useAdminResource.ts`). The other screens are still static mockups; admin ones pass `sampleData` to `AdminShell`, which labels them. Drop it when you connect one. Tokens live in `localStorage` until the planned BFF moves them into HttpOnly cookies
 - `shared/config/env.ts` — normalizes `VITE_API_BASE_URL` (trailing-slash handling)
 - `shared/types/` — TypeScript contracts shared across features
 - Path alias `@` resolves to `./src` (e.g., `@/features/auth`)

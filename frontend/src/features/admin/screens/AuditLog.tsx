@@ -34,7 +34,8 @@ export function AuditLog() {
   return (
     <AdminShell
       active="audit"
-      crumbs={['Pagoda', 'Audit Log']}
+      sampleData
+      crumbs={['Admin console', 'Audit Log']}
       title="Audit Log"
       actions={<Button size="sm" icon="download">Export CSV</Button>}
     >
