@@ -728,6 +728,7 @@ Out-of-range parameters return `400`.
 | `session.admin_revoked` | an admin revokes a session | `sessionId` |
 | `session.revoked` | a user signs out one of their other sessions; one event per session | `sessionId` |
 | `session.refresh_reuse_detected` | a used refresh token is replayed, which revokes the session; once per token | `sessionId` |
+| `oauth.refresh_reuse_detected` | an application's used refresh token is replayed, which ends that application's access | `clientId` |
 | `user.password_changed` | a signed-in user changes their password | |
 | `user.password_reset` | a user sets a new password from a reset link | |
 | `user.profile_updated` | a user changes their display name | |
@@ -744,7 +745,7 @@ Each row is written in the same transaction as the action. Sign-ins are not audi
 
 ## 7. OAuth 2.1 / OpenID Connect Authorization Server (Phase 2)
 
-> **Status: contract only, not implemented.** Design, scope decisions and the token model are in [oidc-authorization-server.md](./oidc-authorization-server.md). Endpoints use the Spring Authorization Server default paths.
+> **Status:** signing users in to applications is **implemented**: 7.1 to 7.4, 7.7, 7.9, 7.10 and 7.12. **Not built yet:** revocation (7.5), introspection (7.6), logout (7.8), `client_credentials`, the `organization` parameter, 7.11 and 7.13. Discovery lists only what works. Design, scope decisions and the token model are in [oidc-authorization-server.md](./oidc-authorization-server.md). Endpoints use the Spring Authorization Server default paths.
 
 **Conventions for this section**
 
@@ -756,7 +757,7 @@ Each row is written in the same transaction as the action. Sign-ins are not audi
 
 - **Method/Path:** `GET /.well-known/openid-configuration` (also served at `/.well-known/oauth-authorization-server`, RFC 8414)
 - **Auth:** `public`
-- **Response (`200 OK`)** includes at least:
+- **Response (`200 OK`)** includes at least the following once Phase 2 is complete. Until then `revocation_endpoint`, `introspection_endpoint`, `end_session_endpoint` and `client_credentials` are left out:
 
 ```json
 {
@@ -786,7 +787,7 @@ Each row is written in the same transaction as the action. Sign-ins are not audi
 ### 7.3 Authorization Endpoint
 
 - **Method/Path:** `GET /oauth2/authorize`
-- **Auth:** browser session cookie `AUTHLYN_AS` (see 7.10); without it the request is saved and the browser is sent to `/auth/sign-in?flow=oauth`
+- **Auth:** browser session cookie `AUTHLYN_AS` (see 7.10); without it the browser is sent to `/auth/sign-in?flow=oauth&request=<this request's query, encoded>`, and comes back to `/oauth2/authorize?<request>` after signing in
 - **Query parameters:**
 
 | Parameter | Required | Notes |
@@ -800,13 +801,14 @@ Each row is written in the same transaction as the action. Sign-ins are not audi
 | `code_challenge_method` | yes | must be `S256` |
 | `nonce` | when `openid` | copied into the ID token |
 | `organization` | no | org id; the user must be a member, then `org_id` is put in the token |
-| `prompt` | no | `none` or `login` or `consent` |
+| `prompt` | no | `none`, `login`, `select_account` (both ask for a new sign-in) or `consent` |
+| `max_age` | no | asks for a new sign-in when the last one is older than this many seconds |
 
 - **Success:** `302` to `redirect_uri?code=<code>&state=<state>` (code valid 5 minutes, single use).
-- **Consent needed:** `302` to the frontend `/oauth/consent?client_id=...&scope=...&state=...` (see 7.11).
+- **Consent needed:** `302` to the frontend `/oauth/consent?client_id=...&scope=...&state=...` (see 7.9). This `state` belongs to Authlyn, not to the client.
 - **Errors redirected to the client:** `access_denied` (user declined), `invalid_scope`, `invalid_request` (missing PKCE, bad `organization`), `login_required` / `consent_required` (with `prompt=none`).
-- **Errors shown on an Authlyn error page, never redirected:** unknown `client_id`, disabled client, `redirect_uri` not registered.
-- **Consent form submission:** `POST /oauth2/authorize` (form-encoded `client_id`, `state`, and one `scope` field per approved scope), sent by the consent page.
+- **Errors shown on an Authlyn error page, never redirected:** unknown `client_id`, disabled client, `redirect_uri` missing or not registered. The browser goes to the frontend `/oauth/error?error=...`, which explains the code and shows no text from its URL.
+- **Consent form submission:** `POST /oauth2/authorize` (form-encoded `client_id`, `state`, and one `scope` field per approved scope), sent by the consent page. No `scope` field means the user declined: the client gets `access_denied`, and what the user allowed earlier stays allowed.
 
 ### 7.4 Token Endpoint
 
@@ -853,7 +855,7 @@ Each row is written in the same transaction as the action. Sign-ins are not audi
 
 - **Method/Path:** `GET /userinfo` (also `POST`)
 - **Auth:** bearer access token with `openid` scope
-- **Response (`200 OK`):** `sub` always; `email`, `email_verified` with `email`; `name`, `picture`, `locale`, `zoneinfo` with `profile`.
+- **Response (`200 OK`):** `sub` always; `email`, `email_verified` with `email`; `name` with `profile` (Authlyn stores no picture, locale or time zone).
 - **Errors:** `401 invalid_token`, `403 insufficient_scope`.
 
 ### 7.8 RP-Initiated Logout
@@ -872,11 +874,13 @@ Each row is written in the same transaction as the action. Sign-ins are not audi
 ```json
 {
   "client": { "clientId": "acme-web", "name": "Acme", "logoUri": "https://...", "homepageUri": "https://..." },
+  "signedInAs": "maya@example.com",
   "requestedScopes": [{ "scope": "orgs:read", "description": "See your organizations, members and roles" }],
   "previouslyGrantedScopes": ["openid", "profile"]
 }
 ```
 
+- `signedInAs` is the account the answer is for, or `null` when the browser is not signed in.
 - **Errors:** `404` unknown or disabled client.
 
 ### 7.10 Browser Session Sign-In (for OAuth flows)
@@ -951,12 +955,12 @@ Validation (`400`), also applied to the result of a `PATCH`:
 
 ### 7.14 Changes to Existing Endpoints
 
-The first three are **implemented**, except `amr`.
+The first four are **implemented**, except `amr` on first-party tokens.
 
 - **Every access token** (sections 2.2, 2.3, 3.3 included) gains `aud`, `scope`, `client_id` and `amr`. First-party logins get `client_id = authlyn-web`, `aud = ["authlyn-api"]`, and the scopes the user is entitled to (`orgs:read orgs:write`, plus `admin` for platform admins, which is already in place: section 6.2).
 - **Every protected `/api/*` endpoint** rejects tokens whose `aud` lacks `authlyn-api` (`401`). `/api/admin/**` requires `SCOPE_admin`. Org endpoints (sections 4, 5) require `SCOPE_orgs:read` for reads and `SCOPE_orgs:write` for writes (`403`).
 - **Every other protected endpoint** (`/api/me/**`, `/api/auth/**`, and anything new) accepts only `client_id = authlyn-web` (`403`), so an application a user signs in to can never change their password, profile or sessions. An endpoint opens to other applications only when it gets a scope of its own.
-- **Section 3.2:** social login started from an OAuth flow sets `AUTHLYN_AS` and resumes `/oauth2/authorize` instead of redirecting to `/oauth/callback`.
+- **Section 3.2:** social login started from an OAuth flow (`/oauth2/authorization/{provider}?request=<authorize query, encoded>`) sets `AUTHLYN_AS` and resumes `/oauth2/authorize` instead of redirecting to `/oauth/callback`.
 - **Section 2.4 (`me`)** adds `platformRole` to the response.
 
 ---

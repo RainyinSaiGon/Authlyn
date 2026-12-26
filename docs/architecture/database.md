@@ -15,6 +15,7 @@ Migration SQL files remain the implementation source of truth. This document des
   - `src/main/resources/db/migration/V6__email_verification_tokens.sql`
   - `src/main/resources/db/migration/V7__audit_logs_target_index.sql`
   - `src/main/resources/db/migration/V8__oauth_clients.sql`
+  - `src/main/resources/db/migration/V9__oauth_authorizations.sql`
 - Target database: PostgreSQL 18+
 - Primary key strategy: `UUID` with `gen_random_uuid()`
 - Timestamp strategy: `TIMESTAMPTZ` in UTC
@@ -28,6 +29,9 @@ Migration SQL files remain the implementation source of truth. This document des
 | `users` | `modules.identity` | Core account profile and auth identity root | signup/profile/identity services |
 | `oauth2_registered_client` | `modules.identity` | Applications that can use Authlyn for sign-in: Spring Authorization Server's standard table, with `client_id` unique and the URI and scope lists as `TEXT` | `OAuthClientService` |
 | `oauth_client_metadata` | `modules.identity` | What Spring's table has no column for: `first_party`, `enabled`, `audiences` (comma-separated), `logo_uri`, `homepage_uri`. `client_id` is the PK and an FK with cascade delete. The name, type and creation time come from Spring's table | `OAuthClientService` |
+| `oauth2_authorization` | `modules.identity` | One application's access for one user: Spring Authorization Server's standard table, plus `session_id` and `created_at`. `principal_name` is the user id, and code, access and refresh token values are SHA-256 hashes | `SessionAuthorizationService` |
+| `oauth2_used_refresh_token` | `modules.identity` | Hashes of refresh tokens an application already exchanged, to notice stolen ones | `SessionAuthorizationService` |
+| `oauth2_authorization_consent` | `modules.identity` | What a user allowed an application to do: Spring's standard table, plus `granted_at`. `consents` below is for privacy and legal consent, not for this | Spring's `JdbcOAuth2AuthorizationConsentService` |
 | `sessions` | `modules.identity` | User login sessions and device context | login/refresh/logout services |
 | `refresh_tokens` | `modules.identity` | One-time refresh rotation chain | login/refresh/logout services |
 | `identities` | `modules.federation` (with identity integration) | External provider links (social/enterprise) | federation identity-link service |
@@ -55,6 +59,9 @@ From the baseline migration:
 - `sessions.org_id -> organizations.id` (`ON DELETE SET NULL`)
 - `refresh_tokens.user_id -> users.id` (`ON DELETE CASCADE`)
 - `refresh_tokens.session_id -> sessions.id` (`ON DELETE CASCADE`)
+- `oauth2_authorization.session_id -> sessions.id` (`ON DELETE CASCADE`)
+- `oauth2_authorization` and `oauth2_authorization_consent`: `registered_client_id -> oauth2_registered_client.id` (`ON DELETE CASCADE`)
+- `oauth2_used_refresh_token.authorization_id -> oauth2_authorization.id` (`ON DELETE CASCADE`)
 - `identities.user_id -> users.id` (`ON DELETE CASCADE`)
 - `roles.org_id -> organizations.id` (`ON DELETE CASCADE`)
 - `role_permissions.role_id -> roles.id` (`ON DELETE CASCADE`)
@@ -81,6 +88,7 @@ From the baseline migration:
 - `organizations`: unique `slug`
 - `org_members`: unique membership pair (`org_id`, `user_id`)
 - `refresh_tokens`: unique `token_hash`
+- `sessions`: unique `browser_token_hash`
 - `identities`: unique provider identity (`provider`, `provider_user_id`)
 - `roles`: unique org role key (`org_id`, `key`)
 - `permissions`: unique `key`
@@ -97,6 +105,7 @@ From the baseline migration:
 - `idx_sessions_user_id`, `idx_sessions_org_id`, `idx_sessions_last_seen_at`, `idx_sessions_expires_at`
 - `idx_refresh_tokens_user_id`, `idx_refresh_tokens_session_id`, `idx_refresh_tokens_expires_at`
 - `uq_users_email_ci`
+- `oauth2_authorization`: one index each on user, client, session, `state`, code, access token and refresh token
 
 Expected hot reads:
 
@@ -135,6 +144,8 @@ Expected hot reads:
 
 - Session lifecycle details are defined in `docs/architecture/state-machine.md`.
 - `sessions.expires_at` and `sessions.revoke_reason` are available for explicit expiry/revocation persistence.
+- `sessions.sign_in_method` is `pwd` or `fed`, and empty for sessions older than `V9`. `sessions.browser_token_hash` is the hash of the `AUTHLYN_AS` cookie, only for sessions started to sign in to another application.
+- An application's authorization works only while its session is active. Finished ones older than a day are deleted when the same user signs in to an application again.
 - Refresh token lifecycle and reuse detection rules are defined in `docs/architecture/state-machine.md`.
 - `refresh_tokens.replaced_by_token_id`, `revoked_at`, and `reuse_detected` support rotation chain and abuse detection.
 
@@ -160,23 +171,6 @@ Expected hot reads:
 - `audit_logs.details` should avoid storing raw secrets or credentials.
 
 ## 7. Next Additions (Planned)
-
-### 7.1 Phase 2: OAuth/OIDC authorization server (planned migration `V9`)
-
-Design: [oidc-authorization-server.md](./oidc-authorization-server.md). The client tables already exist (`V8`, section 1).
-
-| Table / change | Owning module | Purpose |
-| --- | --- | --- |
-| `oauth2_authorization` | `modules.identity` | Spring Authorization Server's authorization table (standard schema): codes, access/refresh/ID token metadata. Authlyn adds `user_id UUID` and `session_id UUID` (FK to `sessions`, cascade) so session revocation can find and revoke them |
-| `oauth2_authorization_consent` | `modules.identity` | Spring Authorization Server's consent table (standard schema), plus `granted_at TIMESTAMPTZ` |
-
-Rules:
-- Token values are stored hashed (SHA-256), never raw; only metadata needed for revocation and introspection is kept.
-- Indexes: `oauth2_authorization(user_id)`, `oauth2_authorization(session_id)`, `oauth2_authorization_consent(principal_name)`, and Spring's token-value lookup columns.
-- The existing `consents` table stays for privacy/legal consent (task 07-01); OAuth scope consent lives in `oauth2_authorization_consent`.
-- H2 tests must run this migration, so it must not use Postgres-only features such as arrays or `JSONB` operators.
-
-### 7.2 Later
 
 - Phone verification tokens
 - MFA factors and recovery codes

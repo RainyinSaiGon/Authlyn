@@ -20,8 +20,8 @@ import com.authlyn.modules.identity.domain.OAuthClient;
 
 /**
  * Reads and writes {@code oauth2_registered_client} together with {@code oauth_client_metadata}.
- * It returns disabled applications too, so it is deliberately not a {@code RegisteredClientRepository}
- * that the authorization server could pick up.
+ * It returns disabled applications too; the authorization server uses {@code SignInClientRepository},
+ * which leaves them out.
  */
 @Repository
 public class OAuthClientRepository {
@@ -53,6 +53,10 @@ public class OAuthClientRepository {
     /** Also locks it until the transaction ends. {@link #update} writes every column, so lock before changing any. */
     public Optional<OAuthClient> findByClientIdForUpdate(String clientId) {
         return find(SELECT_METADATA + " WHERE client_id = ? FOR UPDATE", clientId);
+    }
+
+    public Optional<RegisteredClient> findRegistrationById(String id) {
+        return Optional.ofNullable(registrations.findById(id));
     }
 
     private Optional<OAuthClient> find(String sql, String clientId) {

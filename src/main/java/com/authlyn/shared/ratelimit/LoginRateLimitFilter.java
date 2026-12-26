@@ -18,6 +18,7 @@ import jakarta.servlet.http.HttpServletResponse;
 public class LoginRateLimitFilter extends OncePerRequestFilter {
 
     private static final String LOGIN_PATH = "/api/public/auth/login";
+    private static final String BROWSER_SESSION_PATH = "/api/public/auth/browser-session";
 
     private final ClientIpResolver clientIpResolver;
     private final LoginAttemptLimiter limiter;
@@ -37,7 +38,7 @@ public class LoginRateLimitFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request,
                                     HttpServletResponse response,
                                     FilterChain chain) throws ServletException, IOException {
-        if (!LOGIN_PATH.equals(request.getServletPath())) {
+        if (!checksAPassword(request)) {
             chain.doFilter(request, response);
             return;
         }
@@ -51,5 +52,10 @@ public class LoginRateLimitFilter extends OncePerRequestFilter {
         }
 
         chain.doFilter(request, response);
+    }
+
+    private static boolean checksAPassword(HttpServletRequest request) {
+        return LOGIN_PATH.equals(request.getServletPath())
+                || BROWSER_SESSION_PATH.equals(request.getServletPath()) && "POST".equals(request.getMethod());
     }
 }

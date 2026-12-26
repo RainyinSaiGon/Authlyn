@@ -32,12 +32,14 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
+import com.authlyn.modules.identity.authserver.AuthorizationServerConfig;
 import com.authlyn.shared.ratelimit.LoginRateLimitFilter;
 import com.authlyn.shared.security.jwt.AuthlynJwtProperties;
 import com.authlyn.shared.security.jwt.JwtSessionStateValidator;
 import com.authlyn.shared.security.jwt.JwtTokenService;
 import com.authlyn.shared.security.jwt.RsaKeyService;
 import com.authlyn.shared.security.oauth2.OAuth2LoginSuccessHandler;
+import com.authlyn.shared.security.oauth2.ResumableLoginRequestResolver;
 import com.authlyn.shared.security.state.RedisSessionStateService;
 import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
@@ -72,7 +74,10 @@ public class SecurityConfig {
 
         // Only wire oauth2Login when at least one provider is registered in application config.
         if (clientRegistrationRepository.isPresent()) {
-            http.oauth2Login(oauth2 -> oauth2.successHandler(oauth2SuccessHandler));
+            http.oauth2Login(oauth2 -> oauth2
+                    .authorizationEndpoint(endpoint -> endpoint.authorizationRequestResolver(
+                            new ResumableLoginRequestResolver(clientRegistrationRepository.get())))
+                    .successHandler(oauth2SuccessHandler));
         }
 
         return http.build();
@@ -112,7 +117,14 @@ public class SecurityConfig {
         configuration.setAllowedHeaders(List.of("*"));
         configuration.setAllowCredentials(true);
 
+        // Applications without a server call these from their own origin. No cookies are involved.
+        CorsConfiguration anyOrigin = new CorsConfiguration();
+        anyOrigin.setAllowedOrigins(List.of("*"));
+        anyOrigin.setAllowedMethods(List.of("GET", "POST", "OPTIONS"));
+        anyOrigin.setAllowedHeaders(List.of("*"));
+
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+        AuthorizationServerConfig.PATHS_FOR_ANY_ORIGIN.forEach(path -> source.registerCorsConfiguration(path, anyOrigin));
         source.registerCorsConfiguration("/**", configuration);
         return source;
     }

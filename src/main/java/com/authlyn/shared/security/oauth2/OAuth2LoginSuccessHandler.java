@@ -1,7 +1,9 @@
 package com.authlyn.shared.security.oauth2;
 
+import com.authlyn.modules.identity.authserver.BrowserSessionService;
 import com.authlyn.modules.identity.domain.IdentityEntity;
 import com.authlyn.modules.identity.domain.SessionEntity;
+import com.authlyn.modules.identity.domain.SignInMethod;
 import com.authlyn.modules.identity.domain.UserEntity;
 import com.authlyn.modules.identity.repository.IdentityJpaRepository;
 import com.authlyn.modules.identity.repository.SessionJpaRepository;
@@ -21,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import java.io.IOException;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.Map;
@@ -42,7 +45,8 @@ import java.util.UUID;
  * </ol>
  *
  * <p>The browser is redirected back with a one-time {@code code} (see {@link OAuthLoginCodeService}),
- * never with tokens in the URL.
+ * never with tokens in the URL. A login on the way to another application instead signs the browser in at the
+ * authorization server and goes back to that application's request.
  */
 @Component
 public class OAuth2LoginSuccessHandler implements AuthenticationSuccessHandler {
@@ -54,6 +58,7 @@ public class OAuth2LoginSuccessHandler implements AuthenticationSuccessHandler {
     private final IdentityJpaRepository identityJpaRepository;
     private final SessionJpaRepository sessionJpaRepository;
     private final OAuthLoginCodeService loginCodeService;
+    private final BrowserSessionService browserSessionService;
     private final AuthlynJwtProperties jwtProperties;
     private final String redirectUri;
 
@@ -62,12 +67,14 @@ public class OAuth2LoginSuccessHandler implements AuthenticationSuccessHandler {
             IdentityJpaRepository identityJpaRepository,
             SessionJpaRepository sessionJpaRepository,
             OAuthLoginCodeService loginCodeService,
+            BrowserSessionService browserSessionService,
             AuthlynJwtProperties jwtProperties,
             @Value("${authlyn.web.oauth2-redirect-uri:http://localhost:5173/oauth/callback}") String redirectUri) {
         this.userJpaRepository = userJpaRepository;
         this.identityJpaRepository = identityJpaRepository;
         this.sessionJpaRepository = sessionJpaRepository;
         this.loginCodeService = loginCodeService;
+        this.browserSessionService = browserSessionService;
         this.jwtProperties = jwtProperties;
         this.redirectUri = redirectUri;
     }
@@ -106,14 +113,15 @@ public class OAuth2LoginSuccessHandler implements AuthenticationSuccessHandler {
             createIdentity(provider, providerUserId, providerEmail, user.getId());
         }
 
-        Instant now = Instant.now();
-        SessionEntity session = new SessionEntity();
-        session.setId(UUID.randomUUID());
-        session.setUserId(user.getId());
-        session.setUserAgent(request.getHeader(HttpHeaders.USER_AGENT));
-        session.setCreatedAt(now);
-        session.setLastSeenAt(now);
-        session.setExpiresAt(now.plusSeconds(jwtProperties.getRefreshTokenDays() * 86400L));
+        String authorizeQuery = ResumableLoginRequestResolver.takeAuthorizeQuery(request);
+        if (authorizeQuery != null) {
+            browserSessionService.start(user.getId(), SignInMethod.FEDERATED, request, response);
+            response.sendRedirect(jwtProperties.getIssuer() + "/oauth2/authorize?" + authorizeQuery);
+            return;
+        }
+
+        SessionEntity session = SessionEntity.start(user.getId(), request.getHeader(HttpHeaders.USER_AGENT),
+                SignInMethod.FEDERATED, Duration.ofDays(jwtProperties.getRefreshTokenDays()));
         sessionJpaRepository.save(session);
 
         String code = loginCodeService.issueCode(user.getId(), session.getId());

@@ -23,6 +23,7 @@ public class SecurityEventService {
     /** Named one by one, so a new kind of audit event stays private until someone decides otherwise. */
     private static final Set<String> SHOWN_TO_USERS = Set.of(
             "session.revoked", "session.admin_revoked", "session.refresh_reuse_detected",
+            "oauth.refresh_reuse_detected",
             "user.password_changed", "user.password_reset", "user.email_verified",
             "user.profile_updated", "user.platform_admin_granted");
 

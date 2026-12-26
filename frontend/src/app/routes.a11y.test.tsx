@@ -8,6 +8,7 @@ const PAGES = [
   '/', '/pricing', '/docs',
   '/auth/sign-in', '/auth/sign-up', '/auth/forgot-password', '/auth/reset-password?token=t',
   '/auth/verify-email', '/auth/mfa', '/auth/passkey-enroll', '/auth/sso', '/oauth/callback',
+  '/oauth/consent?client_id=acme-web&scope=openid+email&state=s', '/oauth/error?error=invalid_request',
   '/account/profile', '/account/security', '/account/sessions', '/account/apps', '/account/keys',
   '/admin', '/admin/users', '/admin/users/usr_1', '/admin/roles', '/admin/orgs', '/admin/apps',
   '/admin/new-app', '/admin/apps/acme-web',

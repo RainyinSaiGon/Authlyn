@@ -74,6 +74,26 @@ class LoginRateLimitFilterTest {
     }
 
     @Test
+    void testBrowserSignInSharesTheLoginLimitButSigningOutIsFree() throws Exception {
+        for (int i = 0; i < 10; i++) {
+            filter.doFilter(request("DELETE", "/api/public/auth/browser-session"), new MockHttpServletResponse(),
+                    new MockFilterChain());
+            filter.doFilter(request("POST", i % 2 == 0 ? "/api/public/auth/browser-session" : "/api/public/auth/login"),
+                    new MockHttpServletResponse(), new MockFilterChain());
+        }
+        MockHttpServletResponse eleventh = new MockHttpServletResponse();
+        filter.doFilter(request("POST", "/api/public/auth/browser-session"), eleventh, new MockFilterChain());
+        assertEquals(HttpStatus.TOO_MANY_REQUESTS.value(), eleventh.getStatus());
+    }
+
+    private static MockHttpServletRequest request(String method, String path) {
+        MockHttpServletRequest request = new MockHttpServletRequest(method, path);
+        request.setServletPath(path);
+        request.setRemoteAddr("99.99.99.99");
+        return request;
+    }
+
+    @Test
     void testNonLoginPathsAreNeverRateLimited() throws Exception {
         for (int i = 0; i < 20; i++) {
             MockHttpServletRequest req = new MockHttpServletRequest("POST", "/api/public/auth/signup");

@@ -8,6 +8,8 @@ import type { BrowserContext, Route } from '@playwright/test';
  *   rotate, and replaying one revokes the session (reuse detection, like the backend);
  * - `/api/me` only accepts a live access token for a live session;
  * - admins' access tokens carry the `admin` scope, and `/api/admin/**` answers 403 without it;
+ * - `/oauth2/authorize` signs users in to other applications: it wants the browser session
+ *   first, then the user's permission, and ends at the application with a code or an error;
  * - password reset issues a one-time token and revokes every session on success.
  */
 
@@ -26,6 +28,8 @@ export class FakeBackend {
   private auditEvents: object[] = []; // oldest first
   private oauthClients = new Map<string, Record<string, unknown>>();
   private passwordChanges: { userId: string; createdAt: string }[] = [];
+  private browserSession: string | null = null; // the session behind the AUTHLYN_AS cookie
+  private authorizeRequests = new Map<string, URLSearchParams>(); // consent state -> request
   private counter = 0;
 
   /** Calls by endpoint, e.g. calls['POST /api/public/auth/refresh']. */
@@ -74,6 +78,25 @@ export class FakeBackend {
   async install(context: BrowserContext): Promise<void> {
     await context.route('**/api/**', (route) => this.handle(route));
     await context.route('**/.well-known/jwks.json', (route) => this.handle(route));
+    await context.route(/\/oauth2\/authorize(\?|$)/, (route) => this.handleAuthorize(route));
+  }
+
+  private async handleAuthorize(route: Route): Promise<void> {
+    const request = route.request();
+    if (request.method() === 'GET') {
+      const query = new URL(request.url()).search.slice(1);
+      if (!this.browserSession) return goTo(route, `/auth/sign-in?${new URLSearchParams({ flow: 'oauth', request: query })}`);
+      const asked = new URLSearchParams(query);
+      const state = `consent-${++this.counter}`;
+      this.authorizeRequests.set(state, asked);
+      return goTo(route, `/oauth/consent?${new URLSearchParams({ client_id: asked.get('client_id')!, scope: asked.get('scope')!, state })}`);
+    }
+    const answer = new URLSearchParams(request.postData() ?? '');
+    const asked = this.authorizeRequests.get(answer.get('state') ?? '');
+    if (!asked) return goTo(route, '/oauth/error?error=invalid_request');
+    this.authorizeRequests.delete(answer.get('state')!);
+    const outcome = answer.has('scope') ? `code=code-for-${answer.getAll('scope').join('+')}` : 'error=access_denied';
+    return goTo(route, `${asked.get('redirect_uri')}?${outcome}&state=${asked.get('state')}`);
   }
 
   private async handle(route: Route): Promise<void> {
@@ -104,6 +127,22 @@ export class FakeBackend {
         const user = this.users.get(body?.email ?? '');
         if (!user || user.password !== body?.password) return status(route, 401);
         return json(route, 200, { ...this.startSession(user, request.headers()['user-agent']), expiresAt: '2030-01-01T00:00:00Z' });
+      }
+      case 'POST /api/public/auth/browser-session': {
+        const user = this.users.get(body?.email ?? '');
+        if (!user || user.password !== body?.password) return status(route, 401);
+        this.browserSession = this.startSession(user, request.headers()['user-agent']).sessionId;
+        return status(route, 204);
+      }
+      case 'GET /api/public/oauth/consent-details': {
+        const query = new URL(request.url()).searchParams;
+        const session = this.browserSession ? this.sessions.get(this.browserSession) : undefined;
+        return json(route, 200, {
+          client: { clientId: query.get('client_id'), name: 'Acme', logoUri: null, homepageUri: null },
+          signedInAs: session ? this.userById(session.userId).email : null,
+          requestedScopes: query.get('scope')!.split(' ').map((scope) => ({ scope, description: `Use ${scope}` })),
+          previouslyGrantedScopes: [],
+        });
       }
       case 'POST /api/public/auth/refresh': {
         const entry = this.refreshTokens.get(body?.refreshToken ?? '');
@@ -340,6 +379,11 @@ function fakeJwt(claims: object): string {
 
 function json(route: Route, statusCode: number, body: unknown) {
   return route.fulfill({ status: statusCode, contentType: 'application/json', body: JSON.stringify(body) });
+}
+
+/** Stands in for a redirect: the browser would follow a real one without asking the fake again. */
+function goTo(route: Route, url: string) {
+  return route.fulfill({ contentType: 'text/html', body: `<script>location.replace(${JSON.stringify(url)})</script>` });
 }
 
 function status(route: Route, statusCode: number) {

@@ -12,6 +12,7 @@ const EVENT_LABELS: Record<string, string> = {
   'session.revoked': 'Signed out another session',
   'session.admin_revoked': 'An administrator signed out a session',
   'session.refresh_reuse_detected': 'Session ended after suspicious activity',
+  'oauth.refresh_reuse_detected': 'Connected app signed out after suspicious activity',
   'user.password_changed': 'Password changed',
   'user.password_reset': 'Password reset by email',
   'user.email_verified': 'Email confirmed',

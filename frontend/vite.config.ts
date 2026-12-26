@@ -19,6 +19,8 @@ export default defineConfig({
       "/api": "http://localhost:8080",
       "/actuator": "http://localhost:8080",
       "/.well-known": "http://localhost:8080",
+      "/oauth2": "http://localhost:8080",
+      "/userinfo": "http://localhost:8080",
     },
   },
   test: {

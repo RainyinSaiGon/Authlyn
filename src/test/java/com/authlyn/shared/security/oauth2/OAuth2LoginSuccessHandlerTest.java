@@ -12,10 +12,15 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.config.oauth2.client.CommonOAuth2Provider;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
+import org.springframework.security.oauth2.client.registration.ClientRegistration;
+import org.springframework.security.oauth2.client.registration.InMemoryClientRegistrationRepository;
 import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
 
+import com.authlyn.modules.identity.authserver.BrowserSessionService;
 import com.authlyn.modules.identity.domain.IdentityEntity;
+import com.authlyn.modules.identity.domain.SignInMethod;
 import com.authlyn.modules.identity.domain.UserEntity;
 import com.authlyn.modules.identity.repository.IdentityJpaRepository;
 import com.authlyn.modules.identity.repository.SessionJpaRepository;
@@ -26,6 +31,7 @@ import com.authlyn.shared.security.jwt.AuthlynJwtProperties;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -42,6 +48,7 @@ class OAuth2LoginSuccessHandlerTest {
     private IdentityJpaRepository identityRepository;
     private SessionJpaRepository sessionRepository;
     private OAuthLoginCodeService loginCodeService;
+    private BrowserSessionService browserSessionService;
     private OAuth2LoginSuccessHandler handler;
 
     @BeforeEach
@@ -50,8 +57,9 @@ class OAuth2LoginSuccessHandlerTest {
         identityRepository = mock(IdentityJpaRepository.class);
         sessionRepository = mock(SessionJpaRepository.class);
         loginCodeService = mock(OAuthLoginCodeService.class);
+        browserSessionService = mock(BrowserSessionService.class);
         handler = new OAuth2LoginSuccessHandler(userRepository, identityRepository, sessionRepository,
-                loginCodeService, new AuthlynJwtProperties(), REDIRECT);
+                loginCodeService, browserSessionService, new AuthlynJwtProperties(), REDIRECT);
 
         when(identityRepository.findByProviderAndProviderUserId(any(), any())).thenReturn(Optional.empty());
         when(userRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
@@ -68,6 +76,32 @@ class OAuth2LoginSuccessHandlerTest {
         assertEquals(REDIRECT + "?code=one-time-code", redirect);
         assertFalse(redirect.contains("access_token"));
         assertFalse(redirect.contains("refresh_token"));
+    }
+
+    @Test
+    void testALoginForAnotherApplicationGoesBackToItsRequest() throws Exception {
+        UserEntity user = user("alice@example.com", true);
+        when(userRepository.findByEmail("alice@example.com")).thenReturn(Optional.of(user));
+        MockHttpServletRequest browser = new MockHttpServletRequest("GET", "/oauth2/authorization/google");
+        startLogin(browser, "client_id=acme&redirect_uri=https%3A%2F%2Facme.example%2Fcb");
+
+        String redirect = login(browser, "google", attrs("g-4", "alice@example.com", true));
+
+        assertEquals("http://localhost:8080/oauth2/authorize?client_id=acme&redirect_uri=https%3A%2F%2Facme.example%2Fcb",
+                redirect);
+        verify(browserSessionService).start(eq(user.getId()), eq(SignInMethod.FEDERATED), any(), any());
+        verify(loginCodeService, never()).issueCode(any(), any());
+    }
+
+    @Test
+    void testAnAbandonedLoginForAnotherApplicationDoesNotAffectTheNextOne() throws Exception {
+        when(userRepository.findByEmail("alice@example.com")).thenReturn(Optional.of(user("alice@example.com", true)));
+        MockHttpServletRequest browser = new MockHttpServletRequest("GET", "/oauth2/authorization/google");
+        startLogin(browser, "client_id=acme");
+        startLogin(browser, null);
+
+        assertEquals(REDIRECT + "?code=one-time-code",
+                login(browser, "google", attrs("g-5", "alice@example.com", true)));
     }
 
     @Test
@@ -135,12 +169,27 @@ class OAuth2LoginSuccessHandlerTest {
         verify(identityRepository, never()).save(any());
     }
 
+    private static void startLogin(MockHttpServletRequest browser, String authorizeQuery) {
+        browser.setServletPath(browser.getRequestURI());
+        browser.removeParameter("request");
+        if (authorizeQuery != null) {
+            browser.addParameter("request", authorizeQuery);
+        }
+        ClientRegistration google = CommonOAuth2Provider.GOOGLE.getBuilder("google").clientId("id").build();
+        assertNotNull(new ResumableLoginRequestResolver(new InMemoryClientRegistrationRepository(google)).resolve(browser));
+    }
+
     private String login(String provider, Map<String, Object> attributes) throws Exception {
+        return login(new MockHttpServletRequest(), provider, attributes);
+    }
+
+    private String login(MockHttpServletRequest request, String provider, Map<String, Object> attributes)
+            throws Exception {
         DefaultOAuth2User principal = new DefaultOAuth2User(
                 List.of(new SimpleGrantedAuthority("ROLE_USER")), attributes, "sub");
         OAuth2AuthenticationToken token = new OAuth2AuthenticationToken(principal, principal.getAuthorities(), provider);
         MockHttpServletResponse response = new MockHttpServletResponse();
-        handler.onAuthenticationSuccess(new MockHttpServletRequest(), response, token);
+        handler.onAuthenticationSuccess(request, response, token);
         String redirect = response.getRedirectedUrl();
         assertNotEquals(null, redirect);
         return redirect;

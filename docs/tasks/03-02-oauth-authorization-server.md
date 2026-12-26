@@ -3,7 +3,7 @@
 > **Implementation Rules**
 > 1. Use Spring Authorization Server; do not hand-roll protocol code.
 > 2. PKCE `S256` is required for every client. No implicit or password grant.
-> 3. The contract comes first: [oidc-authorization-server.md](../architecture/oidc-authorization-server.md), [api-endpoints.md §7](../architecture/api-endpoints.md), [interfaces.md §3.4](../architecture/interfaces.md), [database.md §7.1](../architecture/database.md). Update them if the implementation has to differ.
+> 3. The contract comes first: [oidc-authorization-server.md](../architecture/oidc-authorization-server.md), [api-endpoints.md §7](../architecture/api-endpoints.md), [interfaces.md §3.4](../architecture/interfaces.md), [database.md §1](../architecture/database.md). Update them if the implementation has to differ.
 
 ## GitHub Issue
 - Link: TBD
@@ -26,16 +26,20 @@ Scope decisions (2026-11-14): customer identity plus service-to-service; portfol
 
 ### Backend
 
-- [ ] Add Spring Authorization Server; map its JWK set to `/.well-known/jwks.json`
+- [x] Add Spring Authorization Server; map its JWK set to `/.well-known/jwks.json`
 - [x] Migration `V8`: client table and `oauth_client_metadata` (`users.platform_role` shipped early in `V5`)
-- [ ] Migration `V9`: authorization and consent tables
+- [x] Migration `V9`: authorization and consent tables
 - [x] Client registry (`OAuthClientService`) and admin endpoints `/api/admin/oauth/clients`
-- [ ] Browser session cookie `AUTHLYN_AS` and `POST/DELETE /api/public/auth/browser-session`; social login resumes OAuth flows
-- [ ] Authorization code + PKCE, refresh rotation with reuse detection, client credentials
-- [ ] Consent: remembered per user and client, first-party skip, `GET /api/public/oauth/consent-details`, `/api/me/oauth/authorizations`
+- [x] Browser session cookie `AUTHLYN_AS` and `POST/DELETE /api/public/auth/browser-session`; social login resumes OAuth flows
+- [x] Authorization code + PKCE, refresh rotation with reuse detection
+- [ ] Client credentials
+- [x] Consent: remembered per user and client, first-party skip, `GET /api/public/oauth/consent-details`
+- [ ] `/api/me/oauth/authorizations`
 - [x] First-party access tokens carry `aud`, `scope` and `client_id`
-- [ ] Token customizer: `aud`, `scope`, `client_id`, `sid`, `org_id`, `amr` on every access token, first-party logins included
-- [ ] ID token, `/userinfo`, `/connect/logout`, `/oauth2/revoke` (with `jti` deny list), `/oauth2/introspect`
+- [x] Applications' access tokens carry `aud`, `scope`, `client_id`, `sid` and `amr`
+- [ ] `amr` on first-party tokens; `organization` parameter and `org_id`
+- [x] ID token and `/userinfo`
+- [ ] `/connect/logout`, `/oauth2/revoke` (with `jti` deny list), `/oauth2/introspect`
 - [x] Resource server: require `aud` ∋ `authlyn-api`; `/api/admin/**` needs `SCOPE_admin`; org endpoints need `orgs:read` / `orgs:write`
 - [x] Platform role: `PlatformRoleService`, `AUTHLYN_BOOTSTRAP_ADMIN_EMAILS`
 - [ ] `PUT /api/admin/users/{id}/platform-role`
@@ -43,18 +47,19 @@ Scope decisions (2026-11-14): customer identity plus service-to-service; portfol
 
 ### Frontend
 
-- [ ] `/oauth/consent` page
-- [ ] Sign-in screen handles `?flow=oauth` (browser-session sign-in, then return to `/oauth2/authorize`)
-- [ ] Vite proxy for `/oauth2`, `/userinfo`, `/connect`
+- [x] `/oauth/consent` and `/oauth/error` pages
+- [x] Sign-in and sign-up screens handle `?flow=oauth` (browser-session sign-in, then return to `/oauth2/authorize`)
+- [x] Vite proxy for `/oauth2` and `/userinfo`
+- [ ] Account page for connected applications
 - [x] `RequireAdmin` checks `scope` contains `admin` instead of a `roles` claim
 
 ### Tests
 
-- [ ] Authorization code + PKCE happy path, missing PKCE, `plain` rejected, wrong verifier
-- [ ] Code reuse revokes issued tokens; refresh reuse revokes the authorization
-- [ ] Unregistered `redirect_uri` shows an error page and never redirects
-- [ ] `admin` scope: granted to platform admins on first-party clients only
-- [ ] Session revocation (logout, logout-all, password reset) revokes OAuth authorizations
+- [x] Authorization code + PKCE happy path, missing PKCE, `plain` rejected, wrong verifier
+- [x] Code reuse revokes issued tokens; refresh reuse revokes the authorization
+- [x] Unregistered `redirect_uri` shows an error page and never redirects
+- [x] `admin` scope: granted to platform admins on first-party clients only
+- [x] Session revocation (logout, logout-all, password reset) revokes OAuth authorizations
 - [x] Tokens without `authlyn-api` in `aud` are rejected
 
 ---
