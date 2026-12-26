@@ -1,6 +1,6 @@
 import { http, HttpResponse } from 'msw';
 import type {
-  AdminAuditEvent, AdminOrganization, AdminPage, AdminRole, AdminSession, AdminStats, AdminUserDetail, AdminUserSummary, JwkSet,
+  AdminApiKey, AdminAuditEvent, AdminOrganization, AdminPage, AdminRole, AdminSession, AdminStats, AdminUserDetail, AdminUserSummary, JwkSet,
   OAuthClient, RegisterOAuthClientRequest, UpdateOAuthClientRequest,
 } from '@/shared/types/admin';
 import type { AccountSession, AuthorizedApplication, ConsentDetails, ApiKey, CurrentUser, MfaStatus, SecurityEvent, LoginResponse, RefreshResponse, SignupResponse, TotpEnrollment } from '@/shared/types/auth';
@@ -90,6 +90,11 @@ export const adminSessions: AdminSession[] = [
     createdAt: '2026-12-24T04:00:00Z', lastSeenAt: '2026-12-24T04:00:00Z', expiresAt: '2027-01-23T04:00:00Z',
   },
 ];
+
+export const adminApiKeys: AdminApiKey[] = apiKeys.map((key, i) => {
+  const { userId, email, displayName } = adminSessions[i]!;
+  return { ...key, userId, email, displayName };
+});
 
 export const accountSessions: AccountSession[] = adminSessions.map(({ id, userAgent, createdAt, lastSeenAt, expiresAt }, i) => (
   { id, userAgent, createdAt, lastSeenAt, expiresAt, current: i === 0 }
@@ -211,6 +216,8 @@ export const handlers = [
   http.get('*/api/admin/users', () => HttpResponse.json(adminPage(adminUsers))),
   http.get('*/api/admin/users/:id', () => HttpResponse.json(adminUserDetail)),
   http.delete('*/api/admin/users/:id/mfa', () => new HttpResponse(null, { status: 204 })),
+  http.get('*/api/admin/api-keys', () => HttpResponse.json(adminPage(adminApiKeys))),
+  http.delete('*/api/admin/api-keys/:id', () => new HttpResponse(null, { status: 204 })),
   http.get('*/api/admin/sessions', () => HttpResponse.json(adminPage(adminSessions))),
   http.get('*/api/admin/organizations', () => HttpResponse.json(adminPage(adminOrganizations))),
   http.get('*/api/admin/roles', () => HttpResponse.json(adminPage(adminRoles))),

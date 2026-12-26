@@ -22,6 +22,7 @@ const EVENT_LABELS: Record<string, string> = {
   'user.platform_admin_granted': 'Made a platform admin',
   'api_key.created': 'API key made',
   'api_key.revoked': 'API key revoked',
+  'api_key.admin_revoked': 'API key revoked by an admin',
   'mfa.totp_enrolled': 'Two-step sign-in turned on',
   'mfa.totp_removed': 'Two-step sign-in turned off',
   'mfa.admin_removed': 'Two-step sign-in turned off by an admin',

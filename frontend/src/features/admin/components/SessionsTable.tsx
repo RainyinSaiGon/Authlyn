@@ -1,10 +1,9 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { StatusPill } from '@/components/ui/StatusPill';
 import { adminApi } from '@/features/admin/api/adminApi';
+import { UserCell } from '@/features/admin/components/UserCell';
 import { describeUserAgent, formatDateTime, formatRelative, userLabel } from '@/shared/format';
 import { sessionIdOf } from '@/features/auth/accessToken';
 import { authErrorMessage } from '@/features/auth/errors';
@@ -40,17 +39,7 @@ export function SessionsTable({ sessions, showUser = false, onRevoked }: Session
           <tbody>
             {sessions.map((s) => (
               <tr key={s.id}>
-                {showUser && (
-                  <td>
-                    <div className="flex items-center gap-3">
-                      <Avatar name={userLabel(s)} />
-                      <div>
-                        <Link to={`/admin/users/${s.userId}`} className="font-medium text-inherit">{userLabel(s)}</Link>
-                        {s.displayName && <div className="text-fg-3 text-[12px] font-mono mt-[2px]">{s.email}</div>}
-                      </div>
-                    </div>
-                  </td>
-                )}
+                {showUser && <td><UserCell user={s} /></td>}
                 <td title={s.userAgent ?? undefined}>{describeUserAgent(s.userAgent)}</td>
                 <td className="font-mono text-fg-3 text-[12px]">{formatDateTime(s.createdAt)}</td>
                 <td className="font-mono text-fg-3 text-[12px]">{formatRelative(s.lastSeenAt)}</td>

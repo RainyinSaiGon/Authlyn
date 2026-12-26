@@ -35,8 +35,7 @@ export class FakeBackend {
   private authorizeRequests = new Map<string, URLSearchParams>(); // consent state -> request
   private allowedApps = new Map<string, { scopes: string[]; grantedAt: string }>(); // `userId clientId`
   private challenges = new Map<string, string>(); // mfaToken -> userId
-  /** Of whoever is signed in: one user is enough here. */
-  private apiKeys: { id: string }[] = [];
+  private apiKeys: { id: string; userId: string }[] = [];
   private counter = 0;
 
   /** Calls by endpoint, e.g. calls['POST /api/public/auth/refresh']. */
@@ -273,10 +272,10 @@ export class FakeBackend {
       case 'POST /api/me/api-keys': {
         const session = this.sessionFor(request.headers()['authorization']);
         if (!session) return status(route, 401);
-        if (request.method() === 'GET') return json(route, 200, this.apiKeys);
+        if (request.method() === 'GET') return json(route, 200, this.apiKeys.filter((k) => k.userId === session.userId));
         const id = `key-${++this.counter}`;
         const { name, scopes } = body as unknown as { name: string; scopes: string[] };
-        const apiKey = { id, name, prefix: `ak_${id}`, scopes, createdAt: CREATED_AT, lastUsedAt: null, expiresAt: null };
+        const apiKey = { id, userId: session.userId, name, prefix: `ak_${id}`, scopes, createdAt: CREATED_AT, lastUsedAt: null, expiresAt: null };
         this.apiKeys.unshift(apiKey);
         return json(route, 201, { apiKey, key: `ak_${id}-secret` });
       }
@@ -383,6 +382,12 @@ export class FakeBackend {
       });
     }
     if (key === 'GET /api/admin/users') return json(route, 200, page([...this.users.values()].map(userJson)));
+    if (key === 'GET /api/admin/api-keys') {
+      return json(route, 200, page(this.apiKeys.map((k) => {
+        const { email, displayName } = this.userById(k.userId);
+        return { ...k, email, displayName };
+      })));
+    }
     if (key === 'GET /api/admin/sessions') return json(route, 200, page(active.map(sessionJson)));
 
     if (key === 'GET /api/admin/organizations') {
@@ -412,6 +417,10 @@ export class FakeBackend {
         ...userJson(user), signInMethods: ['password'], twoStepSignIn: user.mfa === 'on',
         sessions: active.filter((s) => s.userId === id).map(sessionJson),
       });
+    }
+    if (collection === 'api-keys' && route.request().method() === 'DELETE') {
+      this.apiKeys = this.apiKeys.filter((k) => k.id !== id);
+      return status(route, 204);
     }
     if (collection === 'sessions' && route.request().method() === 'DELETE') {
       const session = this.sessions.get(id ?? '');

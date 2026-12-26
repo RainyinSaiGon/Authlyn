@@ -23,7 +23,7 @@ Implement API key lifecycle and the authentication model for privileged admin AP
 - [x] Add API key persistence and hashing
 - [x] Add create, revoke, and list APIs for a user's own keys
 - [ ] Rotate a key in one step
-- [ ] List and revoke everyone's keys in the admin console
+- [x] List and revoke everyone's keys in the admin console
 - [ ] Add privileged admin authentication model
 
 ### Tests

@@ -1,5 +1,7 @@
 # [Use Case] Create and Manage API Keys (Admin / Developer)
 
+> **What is built:** an admin lists everyone's keys and revokes them. Users make their own keys ([UC-24](UC-24-manage-personal-api-keys.md)). Making keys here, environment tags and rotating are not built.
+
 ## Actors
 
 - Primary: Platform Admin / Developer
@@ -42,5 +44,5 @@
 
 ## Related APIs/Tasks
 
-- APIs: `GET /api/admin/keys`, `POST /api/admin/keys`, `PATCH /api/admin/keys/:keyId/rotate`, `DELETE /api/admin/keys/:keyId`
+- APIs: `GET /api/admin/api-keys`, `DELETE /api/admin/api-keys/{keyId}`
 - Tasks: [05-01](../tasks/05-01-api-keys-and-admin-auth.md)

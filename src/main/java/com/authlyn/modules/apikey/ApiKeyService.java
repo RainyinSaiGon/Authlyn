@@ -82,6 +82,16 @@ public class ApiKeyService {
         }
     }
 
+    /** Does nothing when the key was revoked before. */
+    @Transactional
+    public void revokeAsAdmin(UUID actingAdminId, UUID keyId) {
+        ApiKeyEntity key = keys.findById(keyId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "API key not found"));
+        if (keys.revoke(keyId, Instant.now()) == 1) {
+            audit(actingAdminId, key, "api_key.admin_revoked");
+        }
+    }
+
     /** Whose key this is and what it may do, or empty when it doesn't work (any more). */
     @Transactional
     Optional<ApiKeyEntity> use(String key) {
@@ -92,7 +102,7 @@ public class ApiKeyService {
         return found;
     }
 
-    private void audit(UUID userId, ApiKeyEntity key, String event) {
-        auditLogService.record(userId, userId, event, Map.of("name", key.getName(), "prefix", key.getKeyPrefix()));
+    private void audit(UUID actorId, ApiKeyEntity key, String event) {
+        auditLogService.record(actorId, key.getUserId(), event, Map.of("name", key.getName(), "prefix", key.getKeyPrefix()));
     }
 }

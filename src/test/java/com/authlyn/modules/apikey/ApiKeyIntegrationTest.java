@@ -179,6 +179,44 @@ class ApiKeyIntegrationTest {
                 .andExpect(status().isConflict());
     }
 
+    @Test
+    void testAdminListsAndRevokesEveryonesKeys() throws Exception {
+        JsonNode created = create("Script", List.of("orgs:read"), null);
+        String key = created.get("key").asText();
+        String path = "/api/admin/api-keys/" + created.get("apiKey").get("id").asText();
+        String adminEmail = "admin-" + UUID.randomUUID() + "@example.com";
+        UUID adminId = UUID.fromString(signUp(adminEmail).get("userId").asText());
+        jdbc.update("UPDATE users SET platform_role = 'admin' WHERE id = ?", adminId);
+        String admin = body(mockMvc.perform(request(HttpMethod.POST, "/api/public/auth/login")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(Map.of("email", adminEmail, "password", "SecurePass1!"))))
+                .andExpect(status().isOk())).get("accessToken").asText();
+
+        call("GET", "/api/admin/api-keys", accessToken).andExpect(status().isForbidden());
+        call("DELETE", path, accessToken).andExpect(status().isForbidden());
+        call("GET", "/api/admin/api-keys?size=1", admin).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items", hasSize(1)))
+                .andExpect(jsonPath("$.items[0].name").value("Script"))
+                .andExpect(jsonPath("$.items[0].prefix").value(key.substring(0, 11)))
+                .andExpect(jsonPath("$.items[0].userId").value(userId.toString()))
+                .andExpect(jsonPath("$.items[0].email").value(email));
+
+        call("DELETE", path, admin).andExpect(status().isNoContent());
+        call("DELETE", path, admin).andExpect(status().isNoContent());
+        call("DELETE", "/api/admin/api-keys/" + UUID.randomUUID(), admin).andExpect(status().isNotFound());
+        call("GET", "/api/orgs", key).andExpect(status().isUnauthorized());
+        call("GET", "/api/admin/api-keys?size=100", admin)
+                .andExpect(jsonPath("$.items[?(@.userId == '" + userId + "')]", hasSize(0)));
+
+        List<AuditLogEntity> events = auditLogs.findAll().stream()
+                .filter(e -> e.getEventType().equals("api_key.admin_revoked")).toList();
+        assertEquals(1, events.size());
+        assertEquals(adminId, events.getFirst().getActorUserId());
+        assertEquals(userId, events.getFirst().getTargetUserId());
+        call("GET", "/api/auth/security-events", accessToken)
+                .andExpect(jsonPath("$[?(@.eventType == 'api_key.admin_revoked')]", hasSize(1)));
+    }
+
     private JsonNode create(String name, List<String> scopes, Integer days) throws Exception {
         Map<String, Object> body = days == null ? Map.of("name", name, "scopes", scopes)
                 : Map.of("name", name, "scopes", scopes, "expiresInDays", days);

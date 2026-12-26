@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.authlyn.modules.admin.dto.AdminApiKeyResponse;
 import com.authlyn.modules.admin.dto.AdminPageResponse;
 import com.authlyn.modules.admin.dto.AdminSessionResponse;
 import com.authlyn.modules.admin.dto.AdminStatsResponse;
@@ -75,5 +76,18 @@ public class AdminConsoleController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void revokeSession(@PathVariable UUID sessionId, @AuthenticationPrincipal Jwt jwt) {
         adminConsoleService.revokeSession(UUID.fromString(jwt.getSubject()), sessionId);
+    }
+
+    @GetMapping("/api-keys")
+    public AdminPageResponse<AdminApiKeyResponse> listApiKeys(
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+        return adminConsoleService.listApiKeys(page, size);
+    }
+
+    @DeleteMapping("/api-keys/{keyId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void revokeApiKey(@PathVariable UUID keyId, @AuthenticationPrincipal Jwt jwt) {
+        adminConsoleService.revokeApiKey(UUID.fromString(jwt.getSubject()), keyId);
     }
 }

@@ -22,12 +22,15 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.authlyn.modules.admin.dto.AdminApiKeyResponse;
 import com.authlyn.modules.admin.dto.AdminOrganizationMembership;
 import com.authlyn.modules.admin.dto.AdminPageResponse;
 import com.authlyn.modules.admin.dto.AdminSessionResponse;
 import com.authlyn.modules.admin.dto.AdminStatsResponse;
 import com.authlyn.modules.admin.dto.AdminUserDetailResponse;
 import com.authlyn.modules.admin.dto.AdminUserSummaryResponse;
+import com.authlyn.modules.apikey.ApiKeyJpaRepository;
+import com.authlyn.modules.apikey.ApiKeyService;
 import com.authlyn.modules.identity.domain.IdentityEntity;
 import com.authlyn.modules.identity.domain.PlatformRole;
 import com.authlyn.modules.identity.domain.UserEntity;
@@ -58,6 +61,8 @@ public class AdminConsoleService {
     private final OrgMemberJpaRepository orgMemberRepository;
     private final LogoutService logoutService;
     private final MfaEnrollmentService mfaEnrollmentService;
+    private final ApiKeyJpaRepository apiKeyRepository;
+    private final ApiKeyService apiKeyService;
     private final AuditLogService auditLogService;
 
     public AdminConsoleService(UserJpaRepository userRepository,
@@ -67,6 +72,8 @@ public class AdminConsoleService {
                                OrgMemberJpaRepository orgMemberRepository,
                                LogoutService logoutService,
                                MfaEnrollmentService mfaEnrollmentService,
+                               ApiKeyJpaRepository apiKeyRepository,
+                               ApiKeyService apiKeyService,
                                AuditLogService auditLogService) {
         this.userRepository = userRepository;
         this.sessionRepository = sessionRepository;
@@ -75,6 +82,8 @@ public class AdminConsoleService {
         this.orgMemberRepository = orgMemberRepository;
         this.logoutService = logoutService;
         this.mfaEnrollmentService = mfaEnrollmentService;
+        this.apiKeyRepository = apiKeyRepository;
+        this.apiKeyService = apiKeyService;
         this.auditLogService = auditLogService;
     }
 
@@ -191,6 +200,19 @@ public class AdminConsoleService {
     @Transactional
     public void turnOffTwoStepSignIn(UUID actingAdminId, UUID userId) {
         mfaEnrollmentService.disableAsAdmin(actingAdminId, userId);
+    }
+
+    @Transactional(readOnly = true)
+    public AdminPageResponse<AdminApiKeyResponse> listApiKeys(int page, int size) {
+        var keys = apiKeyRepository.findAllWithOwner(PageRequest.of(page, size));
+        return AdminPageResponse.of(keys, keys.stream()
+                .map(row -> AdminApiKeyResponse.of(row.getApiKey(), row.getOwner()))
+                .toList());
+    }
+
+    @Transactional
+    public void revokeApiKey(UUID actingAdminId, UUID keyId) {
+        apiKeyService.revokeAsAdmin(actingAdminId, keyId);
     }
 
     private Map<UUID, Instant> lastSeen(Collection<UUID> userIds) {

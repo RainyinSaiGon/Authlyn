@@ -28,7 +28,7 @@ public class SecurityEventService {
             "user.profile_updated", "user.platform_admin_granted",
             "mfa.totp_enrolled", "mfa.totp_removed", "mfa.admin_removed",
             "mfa.recovery_code_used", "mfa.recovery_codes_replaced",
-            "api_key.created", "api_key.revoked");
+            "api_key.created", "api_key.revoked", "api_key.admin_revoked");
 
     private final SessionJpaRepository sessionRepository;
     private final AuditLogService auditLogService;
