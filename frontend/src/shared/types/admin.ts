@@ -1,3 +1,5 @@
+import type { ApiKey } from './auth';
+
 /** Admin console contracts (api-endpoints.md §6A). */
 
 export type PlatformRole = 'user' | 'admin';
@@ -51,6 +53,9 @@ export type AdminSession = {
   lastSeenAt: string;
   expiresAt: string;
 };
+
+/** `GET /api/admin/api-keys` (§6A.9). The user is the key's owner. */
+export type AdminApiKey = ApiKey & { userId: string; email: string; displayName: string | null };
 
 /** `GET /api/admin/users/{userId}` (§6A.3). */
 export type AdminUserDetail = AdminUserSummary & {

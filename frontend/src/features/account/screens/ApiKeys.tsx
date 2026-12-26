@@ -7,12 +7,11 @@ import { Button } from '@/components/ui/Button';
 import { CopyButton } from '@/components/ui/CopyButton';
 import { Modal } from '@/components/ui/Modal';
 import { accountApi } from '@/features/auth/api/accountApi';
+import { ApiKeysTable } from '@/features/auth/components/ApiKeysTable';
 import { FormAlert } from '@/features/auth/components/FormAlert';
-import { authErrorMessage, hasStatus } from '@/features/auth/errors';
+import { authErrorMessage } from '@/features/auth/errors';
 import { API_KEY_SCOPES, apiKeySchema, type ApiKeyValues } from '@/features/auth/schemas';
-import { formatDateTime, formatRelative } from '@/shared/format';
 import { useResource } from '@/shared/hooks/useResource';
-import type { ApiKey } from '@/shared/types/auth';
 
 const EXPIRY = [
   { value: '30', label: 'In 30 days' },
@@ -26,7 +25,6 @@ export function ApiKeys() {
   const { data: keys, error, loading, reload } = useResource(load);
   const [creating, setCreating] = useState(false);
   const [created, setCreated] = useState<string | null>(null);
-  const [revoking, setRevoking] = useState<ApiKey | null>(null);
 
   return (
     <AccountShell active="keys">
@@ -55,7 +53,9 @@ export function ApiKeys() {
             No keys yet. A key lets a script use your account without signing in.
           </p>
         )}
-        {keys && keys.length > 0 && <KeyTable keys={keys} onRevoke={setRevoking} />}
+        {keys && keys.length > 0 && (
+          <ApiKeysTable keys={keys} revoke={accountApi.revokeApiKey} onRevoked={reload} />
+        )}
       </div>
 
       {creating && (
@@ -68,62 +68,8 @@ export function ApiKeys() {
           }}
         />
       )}
-      {revoking && (
-        <ConfirmRevoke
-          apiKey={revoking}
-          onClose={() => setRevoking(null)}
-          onDone={() => {
-            setRevoking(null);
-            reload();
-          }}
-        />
-      )}
     </AccountShell>
   );
-}
-
-function KeyTable({ keys, onRevoke }: { keys: ApiKey[]; onRevoke: (key: ApiKey) => void }) {
-  return (
-    <div className="glass overflow-x-auto">
-      <table className="tbl">
-        <thead>
-          <tr>
-            <th>Name</th>
-            <th>Key</th>
-            <th>Can</th>
-            <th>Last used</th>
-            <th>Expires</th>
-            <th><span className="sr-only">Actions</span></th>
-          </tr>
-        </thead>
-        <tbody>
-          {keys.map((key) => (
-            <tr key={key.id}>
-              <td className="font-medium">
-                {key.name}
-                <div className="text-fg-3 text-[12px] font-mono mt-[2px]">made {formatDateTime(key.createdAt)}</div>
-              </td>
-              <td className="font-mono text-[12px]">{key.prefix}…</td>
-              <td className="font-mono text-[12px]">{key.scopes.join(', ')}</td>
-              <td className="font-mono text-fg-3 text-[12px]">{key.lastUsedAt ? formatRelative(key.lastUsedAt) : 'Never'}</td>
-              <td className="font-mono text-fg-3 text-[12px]"><Expiry at={key.expiresAt} /></td>
-              <td className="text-right">
-                <Button variant="danger" size="sm" aria-label={`Revoke ${key.name}`} onClick={() => onRevoke(key)}>
-                  Revoke
-                </Button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-function Expiry({ at }: { at: string | null }) {
-  if (!at) return 'Never';
-  if (new Date(at) <= new Date()) return <span className="pill err">Expired</span>;
-  return formatDateTime(at);
 }
 
 /** Authlyn keeps only a hash, so this is the one chance to copy the key. */
@@ -202,43 +148,6 @@ function CreateKey({ onClose, onDone }: { onClose: () => void; onDone: (key: str
           <Button type="submit" size="sm" disabled={isSubmitting}>{isSubmitting ? 'Making…' : 'Make key'}</Button>
         </div>
       </form>
-    </Modal>
-  );
-}
-
-function ConfirmRevoke({ apiKey, onClose, onDone }: { apiKey: ApiKey; onClose: () => void; onDone: () => void }) {
-  const [working, setWorking] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const confirm = async () => {
-    setWorking(true);
-    setError(null);
-    try {
-      await accountApi.revokeApiKey(apiKey.id);
-      onDone();
-    } catch (failure) {
-      // Already revoked, for example in another tab.
-      if (hasStatus(failure, 404)) return onDone();
-      setError(authErrorMessage(failure));
-      setWorking(false);
-    }
-  };
-
-  return (
-    <Modal
-      title={`Revoke ${apiKey.name}?`}
-      subtitle="Whatever uses this key stops working at once. This can't be undone."
-      onClose={onClose}
-      actions={
-        <>
-          <Button variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
-          <Button variant="danger" size="sm" disabled={working} onClick={confirm}>
-            {working ? 'Revoking…' : 'Revoke key'}
-          </Button>
-        </>
-      }
-    >
-      {error && <p role="alert" className="text-danger-soft text-[13px] m-0">{error}</p>}
     </Modal>
   );
 }

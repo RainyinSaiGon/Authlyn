@@ -1,6 +1,6 @@
 import { authorizedRequest } from '@/features/auth/authorizedRequest';
 import type {
-  AdminAuditEvent, AdminOrganization, AdminPage, AdminRole, AdminSession, AdminStats, AdminUserDetail,
+  AdminApiKey, AdminAuditEvent, AdminOrganization, AdminPage, AdminRole, AdminSession, AdminStats, AdminUserDetail,
   AdminUserSummary, OAuthClient, PlatformRole, RegisteredOAuthClient, RegisterOAuthClientRequest, UpdateOAuthClientRequest,
 } from '@/shared/types/admin';
 
@@ -34,6 +34,12 @@ export const adminApi = {
 
   revokeSession: (id: string) =>
     authorizedRequest<void>(`/api/admin/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+  apiKeys: (page: number, signal?: AbortSignal) =>
+    authorizedRequest<AdminPage<AdminApiKey>>(`/api/admin/api-keys?page=${page}&size=${PAGE_SIZE}`, { signal }),
+
+  revokeApiKey: (id: string) =>
+    authorizedRequest<void>(`/api/admin/api-keys/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 
   organizations: (page: number, signal?: AbortSignal) =>
     authorizedRequest<AdminPage<AdminOrganization>>(`/api/admin/organizations?page=${page}&size=${PAGE_SIZE}`, { signal }),

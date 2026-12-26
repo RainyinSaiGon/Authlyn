@@ -691,7 +691,7 @@ Revocation is two-step on purpose: the assistant must show the code to the admin
 
 ## 6A. Admin Console Endpoints
 
-All are `bearer-admin`, mapped to `AdminConsoleController` (6A.1-6A.5) and `AdminDirectoryController` (6A.6-6A.8). Deleted users are left out of the user and session lists and counts; sign-in counts include them. An **active session** is neither revoked nor expired. A **sign-in** is a session being started, so signing up counts as one.
+All are `bearer-admin`, mapped to `AdminConsoleController` (6A.1-6A.5, 6A.9) and `AdminDirectoryController` (6A.6-6A.8). Deleted users are left out of the user and session lists and counts; sign-in counts include them. An **active session** is neither revoked nor expired. A **sign-in** is a session being started, so signing up counts as one.
 
 Paged endpoints take `page` (from 0, default 0) and `size` (1-100, default 20) and return:
 
@@ -824,12 +824,20 @@ Out-of-range parameters return `400`.
 | `mfa.recovery_code_used` | a recovery code is used | `left` |
 | `mfa.recovery_codes_replaced` | a user asks for new recovery codes | |
 | `api_key.created`, `api_key.revoked` | a user makes or revokes an API key | `name`, `prefix` |
+| `api_key.admin_revoked` | an admin revokes a user's API key | `name`, `prefix` |
 | `organization.created` | | `slug` |
 | `organization.member_added` | | |
 | `role.created`, `role.assigned`, `role.revoked` | | `role` (its key) |
 | `oauth_client.created`, `oauth_client.updated`, `oauth_client.enabled`, `oauth_client.disabled`, `oauth_client.secret_rotated`, `oauth_client.deleted` | an admin changes the client registry (section 7.12) | `clientId` |
 
 Each row is written in the same transaction as the action. Sign-ins are not audited here; see sessions. CSV export and date filters (UC-46) are not built yet.
+
+### 6A.9 API Keys
+
+- **List:** `GET /api/admin/api-keys?page=&size=`, everyone's keys, newest first. Expired keys are included; revoked keys and keys of deleted users are not.
+- **Response:** the fields of a key in section 2.12 plus its owner's `userId`, `email` and `displayName`.
+- **Revoke:** `DELETE /api/admin/api-keys/{keyId}`. The key stops working at once, and its owner sees this under recent security events. `204`, also when it was already revoked; `404` when it does not exist.
+- An admin cannot make keys for someone else.
 
 ---
 
@@ -1064,7 +1072,7 @@ The first four are **implemented**, except `amr` on first-party tokens.
 
 ### 8.1 Platform
 
-- API keys in the admin console, and rotating a key in one step
+- Rotating an API key in one step
 - Webhook endpoint lifecycle and delivery inspection
 - Audit query and the remaining admin-only operations
 
