@@ -8,15 +8,15 @@ import { Tabs } from '@/components/ui/Tabs';
 import { adminApi } from '@/features/admin/api/adminApi';
 import { LoadError } from '@/features/admin/components/LoadError';
 import { SessionsTable } from '@/features/admin/components/SessionsTable';
-import { formatDateTime, formatRelative, userLabel } from '@/features/admin/format';
-import { useAdminResource } from '@/features/admin/hooks/useAdminResource';
+import { formatDateTime, formatRelative, userLabel } from '@/shared/format';
+import { useResource } from '@/shared/hooks/useResource';
 import { hasStatus } from '@/features/auth/errors';
 import type { AdminUserDetail } from '@/shared/types/admin';
 
 export function UserDetail() {
   const { id = '' } = useParams();
   const load = useCallback((signal: AbortSignal) => adminApi.user(id, signal), [id]);
-  const { data: user, error, loading, reload } = useAdminResource(load);
+  const { data: user, error, loading, reload } = useResource(load);
   // 400 is an id that isn't a UUID, which can't belong to anyone either.
   const missing = hasStatus(error, 404) || hasStatus(error, 400);
 

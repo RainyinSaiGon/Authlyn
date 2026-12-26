@@ -20,7 +20,7 @@ const APPS: App[] = [
 
 export function ConnectedApps() {
   return (
-    <AccountShell active="apps">
+    <AccountShell active="apps" sampleData>
       <p className="eye">CONNECTED APPS</p>
       <h1 className="text-[32px] font-medium tracking-[-0.01em] m-0 mt-2 mb-6">
         Apps with{' '}

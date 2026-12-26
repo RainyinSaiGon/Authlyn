@@ -31,6 +31,11 @@ export class FakeBackend {
   /** Requests the fake has no handler for. A test should end with this empty. */
   readonly unhandled: string[] = [];
 
+  /** Simulates signing in on another device. */
+  signInElsewhere(email: string, userAgent: string): void {
+    this.startSession(this.users.get(email)!, userAgent);
+  }
+
   addUser(email: string, password: string, displayName: string | null = null, admin = false): User {
     const user: User = {
       userId: `user-${++this.counter}`, email, password, displayName, createdAt: CREATED_AT, admin, emailVerified: true,
@@ -75,6 +80,14 @@ export class FakeBackend {
     const key = `${request.method()} ${path}`;
     this.calls[key] = (this.calls[key] ?? 0) + 1;
     if (path.startsWith('/api/admin/')) return this.handleAdmin(route, key, path);
+    if (key.startsWith('DELETE /api/auth/sessions/')) {
+      const caller = this.sessionFor(request.headers()['authorization']);
+      if (!caller) return status(route, 401);
+      const session = this.sessions.get(path.split('/').pop()!);
+      if (session?.userId !== caller.userId) return status(route, 404);
+      session.revoked = true;
+      return status(route, 204);
+    }
     const body = request.postDataJSON() as Record<string, string> | null;
 
     switch (key) {
@@ -106,10 +119,29 @@ export class FakeBackend {
         const session = this.sessionFor(request.headers()['authorization']);
         if (!session) return status(route, 401);
         const user = this.userById(session.userId);
-        return json(route, 200, {
-          userId: user.userId, email: user.email, emailVerified: user.emailVerified,
-          displayName: user.displayName, createdAt: user.createdAt,
-        });
+        return json(route, 200, profileJson(user));
+      }
+      case 'PATCH /api/me/profile': {
+        const session = this.sessionFor(request.headers()['authorization']);
+        if (!session) return status(route, 401);
+        const user = this.userById(session.userId);
+        user.displayName = body?.displayName || null;
+        return json(route, 200, profileJson(user));
+      }
+      case 'GET /api/auth/sessions': {
+        const current = this.sessionFor(request.headers()['authorization']);
+        if (!current) return status(route, 401);
+        const others = this.activeSessionsOf(current.userId).filter((s) => s !== current);
+        return json(route, 200, [current, ...others].map((s) => ({
+          id: s.sessionId, userAgent: s.userAgent, createdAt: s.createdAt, lastSeenAt: s.createdAt,
+          expiresAt: '2030-01-01T00:00:00Z', current: s === current,
+        })));
+      }
+      case 'POST /api/auth/logout-others': {
+        const current = this.sessionFor(request.headers()['authorization']);
+        if (!current) return status(route, 401);
+        for (const s of this.activeSessionsOf(current.userId)) if (s !== current) s.revoked = true;
+        return status(route, 204);
       }
       case 'POST /api/auth/verify-email': {
         const session = this.sessionFor(request.headers()['authorization']);
@@ -218,6 +250,10 @@ export class FakeBackend {
     return status(route, 404);
   }
 
+  private activeSessionsOf(userId: string): Session[] {
+    return [...this.sessions.values()].filter((s) => s.userId === userId && !s.revoked);
+  }
+
   private userById(userId: string): User {
     return [...this.users.values()].find((u) => u.userId === userId)!;
   }
@@ -242,6 +278,10 @@ export class FakeBackend {
     const session = this.sessions.get(this.accessTokens.get(token) ?? '');
     return session && !session.revoked ? session : undefined;
   }
+}
+
+function profileJson({ userId, email, emailVerified, displayName, createdAt }: User) {
+  return { userId, email, emailVerified, displayName, createdAt, hasPassword: true, identities: [] };
 }
 
 /** An unsigned token with the claims the frontend reads. */

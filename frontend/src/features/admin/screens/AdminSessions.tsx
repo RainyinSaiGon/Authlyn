@@ -3,13 +3,13 @@ import { AdminShell } from '@/components/layout/AdminShell';
 import { adminApi } from '@/features/admin/api/adminApi';
 import { AdminList } from '@/features/admin/components/AdminList';
 import { SessionsTable } from '@/features/admin/components/SessionsTable';
-import { formatCount } from '@/features/admin/format';
-import { useAdminResource } from '@/features/admin/hooks/useAdminResource';
+import { formatCount } from '@/shared/format';
+import { useResource } from '@/shared/hooks/useResource';
 
 export function AdminSessions() {
   const [page, setPage] = useState(0);
   const load = useCallback((signal: AbortSignal) => adminApi.sessions(page, signal), [page]);
-  const sessions = useAdminResource(load);
+  const sessions = useResource(load);
 
   return (
     <AdminShell active="sessions" crumbs={['Admin console', 'Sessions']} title="Sessions">

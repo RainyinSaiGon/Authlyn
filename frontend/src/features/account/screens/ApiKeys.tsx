@@ -20,7 +20,7 @@ const REVEAL_KEY = 'ak_live_h7Tz9fE2NpMk0QxLcRyA7bVwUjHdS4Gm';
 
 export function ApiKeys() {
   return (
-    <AccountShell active="keys">
+    <AccountShell active="keys" sampleData>
       <div className="flex items-end justify-between mb-[22px]">
         <div>
           <p className="eye">PERSONAL API KEYS</p>

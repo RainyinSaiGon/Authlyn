@@ -3,13 +3,13 @@ import { AdminShell } from '@/components/layout/AdminShell';
 import { Icon } from '@/components/ui/Icon';
 import { adminApi } from '@/features/admin/api/adminApi';
 import { AdminList } from '@/features/admin/components/AdminList';
-import { formatCount, formatDateTime } from '@/features/admin/format';
-import { useAdminResource } from '@/features/admin/hooks/useAdminResource';
+import { formatCount, formatDateTime } from '@/shared/format';
+import { useResource } from '@/shared/hooks/useResource';
 
 export function Organizations() {
   const [page, setPage] = useState(0);
   const load = useCallback((signal: AbortSignal) => adminApi.organizations(page, signal), [page]);
-  const organizations = useAdminResource(load);
+  const organizations = useResource(load);
 
   return (
     <AdminShell active="orgs" crumbs={['Admin console', 'Organizations']} title="Organizations">

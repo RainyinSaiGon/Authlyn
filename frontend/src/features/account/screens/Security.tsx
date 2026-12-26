@@ -30,7 +30,7 @@ const EVENTS = [
 
 export function Security() {
   return (
-    <AccountShell active="security">
+    <AccountShell active="security" sampleData>
       <p className="eye">SECURITY</p>
       <h1 className="text-[32px] font-medium tracking-[-0.01em] m-0 mt-2 mb-6">
         Your{' '}

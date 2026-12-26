@@ -5,16 +5,17 @@ import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { adminApi } from '@/features/admin/api/adminApi';
 import { AdminList } from '@/features/admin/components/AdminList';
-import { formatCount, formatDateTime, userLabel } from '@/features/admin/format';
-import { useAdminResource } from '@/features/admin/hooks/useAdminResource';
+import { formatCount, formatDateTime, userLabel } from '@/shared/format';
+import { useResource } from '@/shared/hooks/useResource';
 import type { AdminAuditEvent } from '@/shared/types/admin';
 
 /** Every event type the backend records (api-endpoints.md §6A.8). */
 const EVENT_TYPES = [
   'organization.created', 'organization.member_added',
   'role.assigned', 'role.created', 'role.revoked',
-  'session.admin_revoked', 'session.refresh_reuse_detected',
+  'session.admin_revoked', 'session.refresh_reuse_detected', 'session.revoked',
   'user.email_verified', 'user.password_reset', 'user.platform_admin_granted',
+  'user.profile_updated',
 ];
 
 export function AuditLog() {
@@ -25,7 +26,7 @@ export function AuditLog() {
   const page = Math.max(0, Number.parseInt(params.get('page') ?? '0', 10) || 0);
 
   const load = useCallback((signal: AbortSignal) => adminApi.auditLog({ q, event, page }, signal), [q, event, page]);
-  const events = useAdminResource(load);
+  const events = useResource(load);
 
   const show = (next: { q?: string; event?: string; page?: number }) => {
     const shown = new URLSearchParams();

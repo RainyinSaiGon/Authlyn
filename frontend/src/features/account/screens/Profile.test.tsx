@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
@@ -69,15 +69,57 @@ describe('Profile', () => {
     expect(screen.getByText('PROFILE')).toBeInTheDocument();
   });
 
-  it('renders the linked identities section', () => {
+  it('saves a new display name and shows it in the heading', async () => {
+    const sent: unknown[] = [];
+    server.use(http.patch('*/api/me/profile', async ({ request }) => {
+      sent.push(await request.json());
+      return HttpResponse.json({ ...testUser, displayName: 'Maya T.' });
+    }));
+    const user = userEvent.setup();
     renderProfile();
-    expect(screen.getByRole('heading', { level: 2, name: /linked identities/i })).toBeInTheDocument();
+    const name = await screen.findByLabelText('Display name');
+    expect(name).toHaveValue('Maya Tran');
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+
+    await user.clear(name);
+    await user.type(name, ' Maya T. ');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Maya T.' })).toBeInTheDocument();
+    expect(screen.getByText('Saved')).toBeInTheDocument();
+    expect(sent).toEqual([{ displayName: 'Maya T.' }]);
+    expect(name).toHaveValue('Maya T.');
   });
 
-  it('renders all three identity providers', () => {
+  it('refuses a name that is too long without calling the API', async () => {
+    const user = userEvent.setup();
     renderProfile();
-    expect(screen.getByText('Google')).toBeInTheDocument();
-    expect(screen.getByText('GitHub')).toBeInTheDocument();
-    expect(screen.getByText('Slack')).toBeInTheDocument();
+    const name = await screen.findByLabelText('Display name');
+    await user.clear(name);
+    await user.click(name);
+    await user.paste('x'.repeat(121));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Use 120 characters or fewer')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Maya Tran' })).toBeInTheDocument();
+  });
+
+  it('keeps what was typed when saving fails', async () => {
+    server.use(http.patch('*/api/me/profile', () => new HttpResponse(null, { status: 503 })));
+    const user = userEvent.setup();
+    renderProfile();
+    const name = await screen.findByLabelText('Display name');
+    await user.type(name, '!');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/temporarily unavailable/);
+    expect(name).toHaveValue('Maya Tran!');
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+  });
+
+  it('shows which ways to sign in are set up', async () => {
+    renderProfile();
+    const items = within(await screen.findByRole('list', { name: 'Ways to sign in' })).getAllByRole('listitem');
+    expect(items.map((item) => item.textContent)).toEqual([
+      'PasswordOn', 'GoogleNot set up', 'GitHubmaya@github.exampleOn',
+    ]);
   });
 });
