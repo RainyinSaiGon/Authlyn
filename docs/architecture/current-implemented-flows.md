@@ -15,6 +15,7 @@ This document covers only flows that are fully implemented in the current codeba
 - Password reset request and confirm
 - Email verification: link sent at signup, confirm while signed in, send again
 - Two-step sign-in with an authenticator app and recovery codes
+- API keys for a user's own scripts
 - Audit log for security and access changes
 - OAuth2 social login (Google, GitHub) with identity linking
 - Organization CRUD and membership management
@@ -27,7 +28,7 @@ This document covers only flows that are fully implemented in the current codeba
 - Passkeys
 - Signup rate limiting
 - Session list / revoke-by-session-id UI endpoints
-- API key lifecycle, webhooks, OIDC discovery, SAML
+- Webhooks, OIDC discovery, SAML
 
 ---
 

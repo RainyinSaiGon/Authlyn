@@ -45,7 +45,7 @@ Migration SQL files remain the implementation source of truth. This document des
 | `org_member_roles` | `modules.organization` | Many-to-many member-role assignments | membership/role assignment service |
 | `invites` | `modules.organization` | Invite lifecycle for org access | invite service |
 | `scim_mappings` | `modules.organization` / `modules.federation` | SCIM external group-to-role mapping | SCIM sync services |
-| `api_keys` | `modules.platform` | Programmatic access credentials | API key service |
+| `api_keys` | `modules.apikey` | Programmatic access credentials | API key service |
 | `audit_logs` | `modules.platform` (shared sink) | Security/audit event record | audit publisher + module event writers |
 | `consents` | `modules.platform` / identity | User consent tracking | consent/privacy services |
 | `webhooks` | `modules.platform` | Webhook endpoint configuration | webhook management service |
@@ -133,7 +133,7 @@ Expected hot reads:
 
 ### 4.3 Platform indexes
 
-- `idx_api_keys_org_id`
+- `idx_api_keys_org_id`, `idx_api_keys_user_id` (`V11`)
 - `idx_audit_logs_org_id`, `idx_audit_logs_event_type`, `idx_audit_logs_created_at`, `idx_audit_logs_target_user_id_created_at`
 - `idx_webhook_deliveries_webhook_id`, `idx_webhook_deliveries_status`
 
@@ -169,7 +169,12 @@ Expected hot reads:
 - `mfa_totp_factors.confirmed_at` is empty until the user proves the app works; only then does sign-in ask for a code. `last_used_step` is the 30-second step of the newest accepted code, so no code works twice.
 - `mfa_recovery_codes.used_at` marks a used code. Turning two-step sign-in off deletes both kinds of rows.
 
-### 5.5 Soft delete usage
+### 5.5 API keys
+
+- A key belongs to a user; `org_id` is not used yet. Only the hash and the first 11 characters are stored.
+- Revoking sets `revoked_at`. A key without an owner (`user_id` empty) does not work.
+
+### 5.6 Soft delete usage
 
 - `users` and `organizations` include `deleted_at` for soft-delete workflows.
 - Related data cleanup is currently driven by FK delete behavior and future policy tasks.

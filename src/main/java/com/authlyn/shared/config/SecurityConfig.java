@@ -34,6 +34,8 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
+import com.authlyn.modules.apikey.ApiKeyDecoder;
+import com.authlyn.modules.apikey.ApiKeyService;
 import com.authlyn.modules.identity.authserver.AuthorizationServerConfig;
 import com.authlyn.shared.ratelimit.LoginRateLimitFilter;
 import com.authlyn.shared.security.jwt.AuthlynJwtProperties;
@@ -55,6 +57,8 @@ public class SecurityConfig {
                                             AuthlynJwtProperties properties,
                                             LoginRateLimitFilter loginRateLimitFilter,
                                             OAuth2LoginSuccessHandler oauth2SuccessHandler,
+                                            JwtDecoder jwtDecoder,
+                                            ApiKeyService apiKeyService,
                                             Optional<ClientRegistrationRepository> clientRegistrationRepository)
             throws Exception {
         http
@@ -75,7 +79,8 @@ public class SecurityConfig {
                         .requestMatchers("/api/orgs/**").hasAuthority("SCOPE_orgs:write")
                         // Accounts and everything new: other applications get in only through a scope above.
                         .anyRequest().access(SecurityConfig::isOwnFrontend))
-                .oauth2ResourceServer(oauth2 -> oauth2.jwt(Customizer.withDefaults()));
+                .oauth2ResourceServer(oauth2 -> oauth2.jwt(jwt ->
+                        jwt.decoder(new ApiKeyDecoder(apiKeyService, jwtDecoder))));
 
         // Only wire oauth2Login when at least one provider is registered in application config.
         if (clientRegistrationRepository.isPresent()) {

@@ -1,8 +1,8 @@
 import { authorizedRequest } from "@/features/auth/authorizedRequest";
 import { clearSession } from "@/features/auth/session";
-import type { AccountSession, AuthorizedApplication, CurrentUser, MfaStatus, SecurityEvent, TotpEnrollment } from "@/shared/types/auth";
+import type { ApiKey, AccountSession, AuthorizedApplication, CreateApiKeyRequest, CurrentUser, MfaStatus, SecurityEvent, TotpEnrollment } from "@/shared/types/auth";
 
-/** Bearer-authenticated identity endpoints (api-endpoints.md §2.4–2.6C, 2.9–2.11, 7.11). */
+/** Bearer-authenticated identity endpoints (api-endpoints.md §2.4–2.6C, 2.9–2.12, 7.11). */
 export const accountApi = {
   me: (signal?: AbortSignal) => authorizedRequest<CurrentUser>("/api/me", { signal }),
   updateProfile: (profile: { displayName: string }) =>
@@ -25,6 +25,12 @@ export const accountApi = {
     authorizedRequest<void>("/api/auth/mfa/totp/disable", { method: "POST", body: { code } }),
   replaceRecoveryCodes: (code: string) =>
     authorizedRequest<{ recoveryCodes: string[] }>("/api/auth/mfa/recovery-codes", { method: "POST", body: { code } }),
+  apiKeys: (signal?: AbortSignal) => authorizedRequest<ApiKey[]>("/api/me/api-keys", { signal }),
+  /** `key` is the key itself. No other answer ever holds it. */
+  createApiKey: (body: CreateApiKeyRequest) =>
+    authorizedRequest<{ apiKey: ApiKey; key: string }>("/api/me/api-keys", { method: "POST", body }),
+  revokeApiKey: (id: string) =>
+    authorizedRequest<void>(`/api/me/api-keys/${encodeURIComponent(id)}`, { method: "DELETE" }),
   authorizedApplications: (signal?: AbortSignal) =>
     authorizedRequest<AuthorizedApplication[]>("/api/me/oauth/authorizations", { signal }),
   withdrawApplication: (clientId: string) =>

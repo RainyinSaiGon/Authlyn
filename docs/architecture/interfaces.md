@@ -474,13 +474,13 @@ interface MembershipRepository {
 
 ```java
 interface ApiKeyService {
-  CreatedApiKey create(CreateApiKeyCommand command)
-  void revoke(RevokeApiKeyCommand command)
-  ApiKeyView rotate(RotateApiKeyCommand command)
-  List<ApiKeyView> listByOrganization(OrganizationId organizationId)
+  List<ApiKeyResponse> list(UUID userId)
+  CreatedApiKeyResponse create(UUID userId, CreateApiKeyRequest request)
+  void revoke(UUID userId, UUID keyId)
+  Optional<ApiKeyEntity> use(String key)  // for ApiKeyDecoder
 }
 
-record CreatedApiKey(ApiKeyView key, String rawSecret)  // rawSecret returned only once
+record CreatedApiKeyResponse(ApiKeyResponse apiKey, String key)  // key returned only once
 ```
 
 ### 5.2 Webhooks

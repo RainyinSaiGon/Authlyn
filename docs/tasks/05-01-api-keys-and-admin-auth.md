@@ -20,13 +20,15 @@ Implement API key lifecycle and the authentication model for privileged admin AP
 
 ### Backend
 
-- [ ] Add API key persistence and hashing
-- [ ] Add create, rotate, revoke, and list APIs
+- [x] Add API key persistence and hashing
+- [x] Add create, revoke, and list APIs for a user's own keys
+- [ ] Rotate a key in one step
+- [ ] List and revoke everyone's keys in the admin console
 - [ ] Add privileged admin authentication model
 
 ### Tests
 
-- [ ] API key hashing tests
+- [x] API key hashing tests
 - [ ] Rotation tests
 - [ ] Admin auth tests
 

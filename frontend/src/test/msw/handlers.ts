@@ -3,7 +3,7 @@ import type {
   AdminAuditEvent, AdminOrganization, AdminPage, AdminRole, AdminSession, AdminStats, AdminUserDetail, AdminUserSummary, JwkSet,
   OAuthClient, RegisterOAuthClientRequest, UpdateOAuthClientRequest,
 } from '@/shared/types/admin';
-import type { AccountSession, AuthorizedApplication, ConsentDetails, CurrentUser, MfaStatus, SecurityEvent, LoginResponse, RefreshResponse, SignupResponse, TotpEnrollment } from '@/shared/types/auth';
+import type { AccountSession, AuthorizedApplication, ConsentDetails, ApiKey, CurrentUser, MfaStatus, SecurityEvent, LoginResponse, RefreshResponse, SignupResponse, TotpEnrollment } from '@/shared/types/auth';
 
 /** Fake backend for tests: happy paths for every identity and admin console endpoint. Override per test with `server.use`. */
 
@@ -43,6 +43,17 @@ export const authorizedApplications: AuthorizedApplication[] = [
   {
     clientId: 'notes', name: 'Notes', logoUri: null, homepageUri: null,
     scopes: [consentDetails.requestedScopes[0]], grantedAt: '2026-12-20T04:00:00Z',
+  },
+];
+
+export const apiKeys: ApiKey[] = [
+  {
+    id: 'key-1', name: 'Backup script', prefix: 'ak_1a2b3c4d', scopes: ['orgs:read'],
+    createdAt: '2026-12-26T04:00:00Z', lastUsedAt: null, expiresAt: null,
+  },
+  {
+    id: 'key-2', name: 'Old script', prefix: 'ak_5e6f7a8b', scopes: ['orgs:read', 'orgs:write'],
+    createdAt: '2026-01-01T04:00:00Z', lastUsedAt: '2026-01-20T04:00:00Z', expiresAt: '2026-01-31T04:00:00Z',
   },
 ];
 
@@ -182,6 +193,9 @@ export const handlers = [
   http.get('*/api/auth/sessions', () => HttpResponse.json(accountSessions)),
   http.delete('*/api/auth/sessions/:id', () => new HttpResponse(null, { status: 204 })),
   http.post('*/api/auth/password', () => new HttpResponse(null, { status: 204 })),
+  http.get('*/api/me/api-keys', () => HttpResponse.json(apiKeys)),
+  http.post('*/api/me/api-keys', () => HttpResponse.json({ apiKey: apiKeys[0], key: 'ak_secret' }, { status: 201 })),
+  http.delete('*/api/me/api-keys/:id', () => new HttpResponse(null, { status: 204 })),
   http.get('*/api/auth/mfa', () => HttpResponse.json(mfaOff)),
   http.post('*/api/auth/mfa/totp/enroll', () => HttpResponse.json(totpEnrollment)),
   http.post('*/api/auth/mfa/totp/confirm', () => HttpResponse.json({ recoveryCodes })),

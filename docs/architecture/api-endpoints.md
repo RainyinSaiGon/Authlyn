@@ -19,6 +19,7 @@ It is the API-side counterpart of `docs/architecture/interfaces.md` and should b
 - `public`: no bearer token required
 - `bearer-user`: valid user access token required
 - `bearer-admin`: valid access token with the `SCOPE_admin` authority (issued to platform admins; see section 6.2)
+- `api-key`: an API key in place of the access token, `Authorization: Bearer ak_…` (section 2.12). Works on `/api/orgs/**` only
 - `client`: the caller authenticates as a registered OAuth client (Phase 2, section 7)
 
 ### 0.3 Error Envelope (Logical Contract)
@@ -312,7 +313,7 @@ When the user turned on two-step sign-in, no session starts yet:
 ```
 
 - `200 OK` with the 20 newest events about the caller's account, newest first.
-- `session.started` is a sign-in and the only type with a `userAgent`, which can be `null`. The other types are the `session.*`, `user.*` and `mfa.*` events of section 6A.8. Who caused an event is left out.
+- `session.started` is a sign-in and the only type with a `userAgent`, which can be `null`. The other types are the `session.*`, `user.*`, `mfa.*` and `api_key.*` events of section 6A.8. Who caused an event is left out.
 
 ### 2.7 Password Reset Request
 
@@ -415,6 +416,34 @@ When the user turned on two-step sign-in, no session starts yet:
 - `code` is an app code, and for the last two rows a recovery code works too.
 - `403` wrong password or code; `409` already on, or nothing to confirm or turn off; `429` more than 10 attempts in 15 minutes.
 - Turning it on or off, and using a recovery code, sends an email. Other sessions stay signed in.
+
+### 2.12 API Keys
+
+- **Auth:** `bearer-user`, from Authlyn's own frontend only. A key cannot list, make or revoke keys.
+- **Mapped service:** `ApiKeyService`
+
+| Method/Path | Result |
+| --- | --- |
+| `GET /api/me/api-keys` | `200 OK`: your keys, newest first. Expired ones stay listed; revoked ones do not |
+| `POST /api/me/api-keys` | `201 Created`: `{ "apiKey": { … }, "key": "ak_…" }`. `key` is never shown again |
+| `DELETE /api/me/api-keys/{keyId}` | `204 No Content`: the key stops working at once. `404` when it is not yours or was revoked before |
+
+```json
+{ "name": "Backup script", "scopes": ["orgs:read"], "expiresInDays": 90 }
+```
+
+```json
+{
+  "id": "uuid", "name": "Backup script", "prefix": "ak_1a2b3c4d", "scopes": ["orgs:read"],
+  "createdAt": "2026-12-26T04:00:00Z", "lastUsedAt": null, "expiresAt": "2027-03-26T04:00:00Z"
+}
+```
+
+- `scopes`: one or both of `orgs:read` and `orgs:write`. `expiresInDays`: 1-365, or `null` for a key that never expires.
+- `lastUsedAt` is exact to about a minute.
+- `400` invalid name, scopes or expiry; `409` the user already has 20 keys.
+- A request with a key acts as its owner, so organization membership and roles are checked as usual. An unknown, expired or revoked key, or one whose owner was deleted, gives `401`; a missing scope or any path outside `/api/orgs/**` gives `403`.
+- Making a key sends an email. Signing out everywhere or changing the password does not revoke keys.
 
 ---
 
@@ -794,6 +823,7 @@ Out-of-range parameters return `400`.
 | `mfa.admin_removed` | an admin turns two-step sign-in off for a user | |
 | `mfa.recovery_code_used` | a recovery code is used | `left` |
 | `mfa.recovery_codes_replaced` | a user asks for new recovery codes | |
+| `api_key.created`, `api_key.revoked` | a user makes or revokes an API key | `name`, `prefix` |
 | `organization.created` | | `slug` |
 | `organization.member_added` | | |
 | `role.created`, `role.assigned`, `role.revoked` | | `role` (its key) |
@@ -1034,7 +1064,7 @@ The first four are **implemented**, except `amr` on first-party tokens.
 
 ### 8.1 Platform
 
-- API key lifecycle
+- API keys in the admin console, and rotating a key in one step
 - Webhook endpoint lifecycle and delivery inspection
 - Audit query and the remaining admin-only operations
 
