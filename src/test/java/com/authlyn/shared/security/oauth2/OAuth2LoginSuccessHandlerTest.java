@@ -22,6 +22,7 @@ import com.authlyn.modules.identity.authserver.BrowserSessionService;
 import com.authlyn.modules.identity.domain.IdentityEntity;
 import com.authlyn.modules.identity.domain.SignInMethod;
 import com.authlyn.modules.identity.domain.UserEntity;
+import com.authlyn.modules.identity.mfa.MfaChallengeService;
 import com.authlyn.modules.identity.repository.IdentityJpaRepository;
 import com.authlyn.modules.identity.repository.SessionJpaRepository;
 import com.authlyn.modules.identity.repository.UserJpaRepository;
@@ -49,6 +50,7 @@ class OAuth2LoginSuccessHandlerTest {
     private SessionJpaRepository sessionRepository;
     private OAuthLoginCodeService loginCodeService;
     private BrowserSessionService browserSessionService;
+    private final MfaChallengeService mfaChallenges = mock(MfaChallengeService.class);
     private OAuth2LoginSuccessHandler handler;
 
     @BeforeEach
@@ -59,7 +61,7 @@ class OAuth2LoginSuccessHandlerTest {
         loginCodeService = mock(OAuthLoginCodeService.class);
         browserSessionService = mock(BrowserSessionService.class);
         handler = new OAuth2LoginSuccessHandler(userRepository, identityRepository, sessionRepository,
-                loginCodeService, browserSessionService, new AuthlynJwtProperties(), REDIRECT);
+                loginCodeService, browserSessionService, mfaChallenges, new AuthlynJwtProperties(), REDIRECT);
 
         when(identityRepository.findByProviderAndProviderUserId(any(), any())).thenReturn(Optional.empty());
         when(userRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
@@ -91,6 +93,23 @@ class OAuth2LoginSuccessHandlerTest {
                 redirect);
         verify(browserSessionService).start(eq(user.getId()), eq(SignInMethod.FEDERATED), any(), any());
         verify(loginCodeService, never()).issueCode(any(), any());
+    }
+
+    @Test
+    void testAUserWithTwoStepSignInIsNotSignedInYet() throws Exception {
+        UserEntity user = user("alice@example.com", true);
+        when(userRepository.findByEmail("alice@example.com")).thenReturn(Optional.of(user));
+        when(mfaChallenges.isRequiredFor(user.getId())).thenReturn(true);
+        when(loginCodeService.issueCodeForSecondStep(user.getId())).thenReturn("second-step-code");
+        MockHttpServletRequest browser = new MockHttpServletRequest("GET", "/oauth2/authorization/google");
+
+        assertEquals(REDIRECT + "?code=second-step-code", login("google", attrs("g-6", "alice@example.com", true)));
+        startLogin(browser, "client_id=acme&scope=openid%20email");
+        assertEquals(REDIRECT + "?code=second-step-code&flow=oauth&request=client_id%3Dacme%26scope%3Dopenid%2520email",
+                login(browser, "google", attrs("g-6", "alice@example.com", true)));
+
+        verify(sessionRepository, never()).save(any());
+        verify(browserSessionService, never()).start(any(), any(), any(), any());
     }
 
     @Test

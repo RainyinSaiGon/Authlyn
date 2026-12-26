@@ -17,6 +17,9 @@ import org.springframework.transaction.annotation.Transactional;
 import com.authlyn.modules.identity.domain.SessionEntity;
 import com.authlyn.modules.identity.domain.SignInMethod;
 import com.authlyn.modules.identity.dto.LoginRequest;
+import com.authlyn.modules.identity.dto.MfaChallengeRequest;
+import com.authlyn.modules.identity.dto.MfaChallengeResponse;
+import com.authlyn.modules.identity.mfa.MfaChallengeService;
 import com.authlyn.modules.identity.repository.SessionJpaRepository;
 import com.authlyn.modules.identity.service.LoginService;
 import com.authlyn.modules.identity.service.LogoutService;
@@ -36,23 +39,46 @@ public class BrowserSessionService {
     private final LoginService loginService;
     private final LogoutService logoutService;
     private final AuthlynJwtProperties properties;
+    private final MfaChallengeService mfaChallenges;
 
     public BrowserSessionService(SessionJpaRepository sessions, LoginService loginService,
-                                 LogoutService logoutService, AuthlynJwtProperties properties) {
+                                 LogoutService logoutService, AuthlynJwtProperties properties,
+                                 MfaChallengeService mfaChallenges) {
         this.sessions = sessions;
         this.loginService = loginService;
         this.logoutService = logoutService;
         this.properties = properties;
+        this.mfaChallenges = mfaChallenges;
     }
 
-    public void signIn(LoginRequest credentials, HttpServletRequest request, HttpServletResponse response) {
-        start(loginService.authenticate(credentials).getId(), SignInMethod.PASSWORD, request, response);
+    /** Signs the browser in, or returns the question for the second step when the user turned that on. */
+    public Optional<MfaChallengeResponse> signIn(LoginRequest credentials, HttpServletRequest request,
+                                                 HttpServletResponse response) {
+        UUID userId = loginService.authenticate(credentials).getId();
+        if (mfaChallenges.isRequiredFor(userId)) {
+            return Optional.of(mfaChallenges.start(userId, SignInMethod.PASSWORD));
+        }
+        start(userId, SignInMethod.PASSWORD, request, response);
+        return Optional.empty();
     }
 
-    /** Signs the browser in as a user who has already proved who they are. */
+    /** The second step of {@link #signIn}, or of a social login. */
+    @Transactional
+    public void completeMfa(MfaChallengeRequest answer, HttpServletRequest request, HttpServletResponse response) {
+        MfaChallengeService.Passed passed = mfaChallenges.pass(answer);
+        start(passed.user().getId(), passed.firstStep(), true, request, response);
+    }
+
+    /** Signs the browser in as a user who has already proved who they are, and needs no second step. */
     public void start(UUID userId, SignInMethod signInMethod, HttpServletRequest request, HttpServletResponse response) {
+        start(userId, signInMethod, false, request, response);
+    }
+
+    private void start(UUID userId, SignInMethod signInMethod, boolean multiFactor, HttpServletRequest request,
+                       HttpServletResponse response) {
         SessionEntity session = SessionEntity.start(userId, request.getHeader(HttpHeaders.USER_AGENT), signInMethod,
                 Duration.ofDays(properties.getRefreshTokenDays()));
+        session.setMultiFactor(multiFactor);
         // The cookie is a secret of its own, because applications can read the session id in their tokens.
         String token = TokenUtil.generateOpaqueToken();
         session.setBrowserTokenHash(TokenUtil.sha256Hex(token));

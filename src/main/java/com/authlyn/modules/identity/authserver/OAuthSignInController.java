@@ -5,6 +5,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -14,6 +15,8 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.authlyn.modules.identity.dto.LoginRequest;
+import com.authlyn.modules.identity.dto.MfaChallengeRequest;
+import com.authlyn.modules.identity.dto.MfaChallengeResponse;
 
 /** What the sign-in and permission pages need (api-endpoints.md sections 7.9 and 7.10). */
 @RestController
@@ -28,10 +31,18 @@ public class OAuthSignInController {
     }
 
     @PostMapping("/api/public/auth/browser-session")
+    public ResponseEntity<MfaChallengeResponse> signIn(@Valid @RequestBody LoginRequest credentials,
+                                                       HttpServletRequest request, HttpServletResponse response) {
+        return browserSessions.signIn(credentials, request, response)
+                .map(challenge -> ResponseEntity.accepted().body(challenge))
+                .orElseGet(() -> ResponseEntity.noContent().build());
+    }
+
+    @PostMapping("/api/public/auth/browser-session/mfa")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void signIn(@Valid @RequestBody LoginRequest credentials, HttpServletRequest request,
-                       HttpServletResponse response) {
-        browserSessions.signIn(credentials, request, response);
+    public void completeMfa(@Valid @RequestBody MfaChallengeRequest answer, HttpServletRequest request,
+                            HttpServletResponse response) {
+        browserSessions.completeMfa(answer, request, response);
     }
 
     @DeleteMapping("/api/public/auth/browser-session")

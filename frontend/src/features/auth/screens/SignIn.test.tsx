@@ -2,7 +2,9 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MFAChallenge } from './MFAChallenge';
 import { SignIn } from './SignIn';
+import { loginResponse } from '@/test/msw/handlers';
 import { server } from '@/test/msw/server';
 import { ACCESS_TOKEN_KEY, REFRESH_TOKEN_KEY, SESSION_ID_KEY } from '@/features/auth/session';
 
@@ -17,6 +19,7 @@ function renderSignIn(state?: { from?: string }, search = '') {
     <MemoryRouter initialEntries={[{ pathname: '/auth/sign-in', search, state }]}>
       <Routes>
         <Route path="/auth/sign-in" element={<SignIn />} />
+        <Route path="/auth/mfa" element={<MFAChallenge />} />
         <Route path="/account/profile" element={<p>Profile page</p>} />
         <Route path="/account/sessions" element={<p>Sessions page</p>} />
       </Routes>
@@ -73,6 +76,42 @@ describe('SignIn', () => {
     renderSignIn({ from: '/account/sessions' });
     await fillAndSubmit();
     expect(await screen.findByText('Sessions page')).toBeInTheDocument();
+  });
+
+  describe('with two-step sign-in', () => {
+    const challenge = () => HttpResponse.json({ mfaToken: 'mfa-1', expiresAt: '2026-12-26T04:05:00Z' }, { status: 202 });
+    beforeEach(() => server.use(http.post('*/api/public/auth/login', challenge)));
+
+    it('asks for a code before it keeps a session, then goes where the user wanted', async () => {
+      let answer: unknown;
+      server.use(http.post('*/api/public/auth/mfa/challenge', async ({ request }) => {
+        answer = await request.json();
+        return HttpResponse.json(loginResponse);
+      }));
+      renderSignIn({ from: '/account/sessions' });
+      const user = await fillAndSubmit();
+
+      const code = await screen.findByLabelText('Code from your authenticator app');
+      expect(code).toHaveAttribute('autocomplete', 'one-time-code');
+      expect(localStorage.getItem(ACCESS_TOKEN_KEY)).toBeNull();
+      await user.type(code, '123456');
+      await user.click(screen.getByRole('button', { name: 'Verify' }));
+
+      expect(await screen.findByText('Sessions page')).toBeInTheDocument();
+      expect(answer).toEqual({ mfaToken: 'mfa-1', code: '123456' });
+      expect(localStorage.getItem(ACCESS_TOKEN_KEY)).toBe('access-1');
+    });
+
+    it('goes back to the application afterwards', async () => {
+      server.use(http.post('*/api/public/auth/browser-session', challenge));
+      renderSignIn(undefined, `?flow=oauth&request=${encodeURIComponent('client_id=acme-web')}`);
+      const user = await fillAndSubmit();
+      await user.type(await screen.findByLabelText('Code from your authenticator app'), '123456');
+      await user.click(screen.getByRole('button', { name: 'Verify' }));
+
+      await waitFor(() => expect(resume).toHaveBeenCalledWith('client_id=acme-web'));
+      expect(localStorage.getItem(ACCESS_TOKEN_KEY)).toBeNull();
+    });
   });
 
   describe('on the way to another application', () => {

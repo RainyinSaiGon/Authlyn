@@ -11,6 +11,8 @@ interface InputFieldProps {
   placeholder?: string;
   name?: string;
   autoComplete?: HTMLInputAutoCompleteAttribute;
+  /** Which keyboard a phone shows. */
+  inputMode?: 'numeric';
   required?: boolean;
   disabled?: boolean;
   inputRef?: Ref<HTMLInputElement>;
@@ -29,6 +31,7 @@ export function InputField({
   placeholder,
   name,
   autoComplete,
+  inputMode,
   required,
   disabled,
   inputRef,
@@ -50,6 +53,7 @@ export function InputField({
           value={value ?? ''}
           placeholder={placeholder}
           autoComplete={autoComplete}
+          inputMode={inputMode}
           required={required}
           disabled={disabled}
           aria-invalid={error ? true : undefined}

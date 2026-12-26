@@ -8,6 +8,7 @@ interface FormTextFieldProps<TValues extends FieldValues> {
   label: string;
   type?: 'text' | 'email' | 'password';
   autoComplete?: HTMLInputAutoCompleteAttribute;
+  inputMode?: 'numeric';
   hint?: ReactNode;
   mono?: boolean;
 }

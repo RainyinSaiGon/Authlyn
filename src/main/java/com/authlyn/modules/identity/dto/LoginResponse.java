@@ -9,4 +9,4 @@ public record LoginResponse(
         String accessToken,
         String refreshToken,
         Instant expiresAt
-) {}
+) implements SignInResponse {}

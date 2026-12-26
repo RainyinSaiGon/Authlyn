@@ -1,8 +1,8 @@
 import { authorizedRequest } from "@/features/auth/authorizedRequest";
 import { clearSession } from "@/features/auth/session";
-import type { AccountSession, AuthorizedApplication, CurrentUser, SecurityEvent } from "@/shared/types/auth";
+import type { AccountSession, AuthorizedApplication, CurrentUser, MfaStatus, SecurityEvent, TotpEnrollment } from "@/shared/types/auth";
 
-/** Bearer-authenticated identity endpoints (api-endpoints.md §2.4–2.6C, 2.9–2.10, 7.11). */
+/** Bearer-authenticated identity endpoints (api-endpoints.md §2.4–2.6C, 2.9–2.11, 7.11). */
 export const accountApi = {
   me: (signal?: AbortSignal) => authorizedRequest<CurrentUser>("/api/me", { signal }),
   updateProfile: (profile: { displayName: string }) =>
@@ -15,6 +15,16 @@ export const accountApi = {
     authorizedRequest<void>("/api/auth/password", { method: "POST", body: passwords }),
   securityEvents: (signal?: AbortSignal) =>
     authorizedRequest<SecurityEvent[]>("/api/auth/security-events", { signal }),
+  mfaStatus: (signal?: AbortSignal) => authorizedRequest<MfaStatus>("/api/auth/mfa", { signal }),
+  /** The password is needed when the account has one. */
+  enrollTotp: (password?: string) =>
+    authorizedRequest<TotpEnrollment>("/api/auth/mfa/totp/enroll", { method: "POST", body: { password } }),
+  confirmTotp: (code: string) =>
+    authorizedRequest<{ recoveryCodes: string[] }>("/api/auth/mfa/totp/confirm", { method: "POST", body: { code } }),
+  disableTotp: (code: string) =>
+    authorizedRequest<void>("/api/auth/mfa/totp/disable", { method: "POST", body: { code } }),
+  replaceRecoveryCodes: (code: string) =>
+    authorizedRequest<{ recoveryCodes: string[] }>("/api/auth/mfa/recovery-codes", { method: "POST", body: { code } }),
   authorizedApplications: (signal?: AbortSignal) =>
     authorizedRequest<AuthorizedApplication[]>("/api/me/oauth/authorizations", { signal }),
   withdrawApplication: (clientId: string) =>

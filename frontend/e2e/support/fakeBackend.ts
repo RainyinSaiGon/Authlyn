@@ -10,12 +10,15 @@ import type { BrowserContext, Route } from '@playwright/test';
  * - admins' access tokens carry the `admin` scope, and `/api/admin/**` answers 403 without it;
  * - `/oauth2/authorize` signs users in to other applications: it wants the browser session
  *   first, then the user's permission, and ends at the application with a code or an error;
+ * - users with two-step sign-in get a challenge instead of a session; the app's code is always `APP_CODE`, and
+ *   recovery codes work once;
  * - password reset issues a one-time token and revokes every session on success.
  */
 
-type User = { userId: string; email: string; password: string; displayName: string | null; createdAt: string; admin: boolean; emailVerified: boolean };
+type User = { userId: string; email: string; password: string; displayName: string | null; createdAt: string; admin: boolean; emailVerified: boolean; mfa: 'off' | 'pending' | 'on'; recoveryCodes: string[] };
 type Session = { sessionId: string; userId: string; revoked: boolean; createdAt: string; userAgent: string | null };
 
+export const APP_CODE = '123456';
 const CREATED_AT = '2024-03-12T00:00:00Z';
 
 export class FakeBackend {
@@ -31,6 +34,7 @@ export class FakeBackend {
   private browserSession: string | null = null; // the session behind the AUTHLYN_AS cookie
   private authorizeRequests = new Map<string, URLSearchParams>(); // consent state -> request
   private allowedApps = new Map<string, { scopes: string[]; grantedAt: string }>(); // `userId clientId`
+  private challenges = new Map<string, string>(); // mfaToken -> userId
   private counter = 0;
 
   /** Calls by endpoint, e.g. calls['POST /api/public/auth/refresh']. */
@@ -46,6 +50,7 @@ export class FakeBackend {
   addUser(email: string, password: string, displayName: string | null = null, admin = false): User {
     const user: User = {
       userId: `user-${++this.counter}`, email, password, displayName, createdAt: CREATED_AT, admin, emailVerified: true,
+      mfa: 'off', recoveryCodes: [],
     };
     this.users.set(email, user);
     return user;
@@ -131,13 +136,36 @@ export class FakeBackend {
       case 'POST /api/public/auth/login': {
         const user = this.users.get(body?.email ?? '');
         if (!user || user.password !== body?.password) return status(route, 401);
+        if (user.mfa === 'on') return this.challenge(route, user);
         return json(route, 200, { ...this.startSession(user, request.headers()['user-agent']), expiresAt: '2030-01-01T00:00:00Z' });
       }
       case 'POST /api/public/auth/browser-session': {
         const user = this.users.get(body?.email ?? '');
         if (!user || user.password !== body?.password) return status(route, 401);
+        if (user.mfa === 'on') return this.challenge(route, user);
         this.browserSession = this.startSession(user, request.headers()['user-agent']).sessionId;
         return status(route, 204);
+      }
+      case 'POST /api/public/auth/mfa/challenge':
+      case 'POST /api/public/auth/browser-session/mfa': {
+        const userId = this.challenges.get(body?.mfaToken ?? '');
+        if (!userId) return status(route, 401);
+        const user = this.userById(userId);
+        if (!this.useCode(user, body!.code!)) return status(route, 403);
+        this.challenges.delete(body!.mfaToken!);
+        const session = this.startSession(user, request.headers()['user-agent']);
+        if (path.endsWith('/challenge')) return json(route, 200, { ...session, expiresAt: '2030-01-01T00:00:00Z' });
+        this.browserSession = session.sessionId;
+        return status(route, 204);
+      }
+      case 'GET /api/auth/mfa':
+      case 'POST /api/auth/mfa/totp/enroll':
+      case 'POST /api/auth/mfa/totp/confirm':
+      case 'POST /api/auth/mfa/totp/disable':
+      case 'POST /api/auth/mfa/recovery-codes': {
+        const session = this.sessionFor(request.headers()['authorization']);
+        if (!session) return status(route, 401);
+        return this.handleMfa(route, this.userById(session.userId), key, body);
       }
       case 'GET /api/public/oauth/consent-details': {
         const query = new URL(request.url()).searchParams;
@@ -258,6 +286,50 @@ export class FakeBackend {
       default:
         this.unhandled.push(key);
         return status(route, 404);
+    }
+  }
+
+  private challenge(route: Route, user: User): Promise<void> {
+    const mfaToken = `mfa-${++this.counter}`;
+    this.challenges.set(mfaToken, user.userId);
+    return json(route, 202, { mfaToken, expiresAt: '2030-01-01T00:00:00Z' });
+  }
+
+  private useCode(user: User, code: string): boolean {
+    if (code === APP_CODE) return true;
+    const left = user.recoveryCodes.filter((c) => c !== code);
+    const used = left.length < user.recoveryCodes.length;
+    user.recoveryCodes = left;
+    return used;
+  }
+
+  private handleMfa(route: Route, user: User, key: string, body: Record<string, string> | null): Promise<void> {
+    const newCodes = () => {
+      user.recoveryCodes = Array.from({ length: 8 }, () => `code-${++this.counter}`);
+      return json(route, 200, { recoveryCodes: user.recoveryCodes });
+    };
+    switch (key) {
+      case 'GET /api/auth/mfa':
+        return json(route, 200, {
+          available: true, enabled: user.mfa === 'on', enabledAt: user.mfa === 'on' ? CREATED_AT : null,
+          recoveryCodesLeft: user.recoveryCodes.length,
+        });
+      case 'POST /api/auth/mfa/totp/enroll':
+        if (user.password !== body?.password) return status(route, 403);
+        user.mfa = 'pending';
+        return json(route, 200, { secret: 'JBSWY3DPEHPK3PXP', otpauthUri: 'otpauth://totp/Authlyn:maya?secret=JBSWY3DPEHPK3PXP' });
+      case 'POST /api/auth/mfa/totp/confirm':
+        if (user.mfa !== 'pending') return status(route, 409);
+        if (body?.code !== APP_CODE) return status(route, 403);
+        user.mfa = 'on';
+        return newCodes();
+      default:
+        if (user.mfa !== 'on') return status(route, 409);
+        if (!this.useCode(user, body!.code!)) return status(route, 403);
+        if (key.endsWith('/recovery-codes')) return newCodes();
+        user.mfa = 'off';
+        user.recoveryCodes = [];
+        return status(route, 204);
     }
   }
 

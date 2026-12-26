@@ -14,6 +14,7 @@ import org.springframework.web.server.ResponseStatusException;
 import com.authlyn.modules.identity.domain.UserEntity;
 import com.authlyn.modules.identity.dto.LoginRequest;
 import com.authlyn.modules.identity.dto.LoginResponse;
+import com.authlyn.modules.identity.mfa.MfaChallengeService;
 import com.authlyn.modules.identity.repository.RefreshTokenJpaRepository;
 import com.authlyn.modules.identity.repository.SessionJpaRepository;
 import com.authlyn.modules.identity.repository.UserJpaRepository;
@@ -41,6 +42,7 @@ class LoginServiceTest {
     private RefreshTokenJpaRepository refreshTokenRepository;
     private JwtTokenService jwtTokenService;
     private BCryptPasswordEncoder passwordEncoder;
+    private final MfaChallengeService mfaChallenges = mock(MfaChallengeService.class);
     private LoginService service;
 
     @BeforeEach
@@ -55,7 +57,7 @@ class LoginServiceTest {
         when(refreshTokenRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         service = new LoginService(userRepository, sessionRepository, refreshTokenRepository,
-                passwordEncoder, jwtTokenService, new AuthlynJwtProperties());
+                passwordEncoder, jwtTokenService, new AuthlynJwtProperties(), mfaChallenges);
     }
 
     @Test
@@ -65,7 +67,7 @@ class LoginServiceTest {
         when(userRepository.findByEmail("alice@example.com")).thenReturn(Optional.of(user));
         when(jwtTokenService.issueAccessToken(eq(user.getId()), any(UUID.class), eq(Set.of()))).thenReturn("access-token");
 
-        LoginResponse response = service.login(new LoginRequest("alice@example.com", "correct-password"), "test-agent");
+        LoginResponse response = (LoginResponse) service.login(new LoginRequest("alice@example.com", "correct-password"), "test-agent");
 
         assertEquals(user.getId(), response.userId());
         assertNotNull(response.sessionId());
@@ -110,7 +112,7 @@ class LoginServiceTest {
     void testUnknownEmailStillRunsOnePasswordHashCheck() {
         PasswordEncoder spyEncoder = spy(new BCryptPasswordEncoder(4));
         LoginService timedService = new LoginService(userRepository, sessionRepository, refreshTokenRepository,
-                spyEncoder, jwtTokenService, new AuthlynJwtProperties());
+                spyEncoder, jwtTokenService, new AuthlynJwtProperties(), mfaChallenges);
         when(userRepository.findByEmail("nobody@example.com")).thenReturn(Optional.empty());
 
         assertThrows(ResponseStatusException.class,

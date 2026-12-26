@@ -48,6 +48,9 @@ public class SessionEntity {
     @Column(name = "browser_token_hash", unique = true, updatable = false)
     private String browserTokenHash;
 
+    @Column(name = "multi_factor", nullable = false, updatable = false)
+    private boolean multiFactor = false;
+
     /** A new session that starts now. */
     public static SessionEntity start(UUID userId, String userAgent, SignInMethod signInMethod, Duration lifetime) {
         Instant now = Instant.now();
@@ -100,6 +103,10 @@ public class SessionEntity {
 
     /** Null for sessions started before it was recorded. */
     public SignInMethod getSignInMethod() { return signInMethod; }
+
+    /** Whether the user also passed the second step of two-step sign-in. */
+    public boolean isMultiFactor() { return multiFactor; }
+    public void setMultiFactor(boolean multiFactor) { this.multiFactor = multiFactor; }
 
     /** SHA-256 of the cookie that signs the browser in to other applications; null for most sessions. */
     public String getBrowserTokenHash() { return browserTokenHash; }

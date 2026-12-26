@@ -1,15 +1,21 @@
 import { render, screen } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { OAuthCallback, AFTER_SIGN_IN_PATH } from './OAuthCallback';
 import { ACCESS_TOKEN_KEY, REFRESH_TOKEN_KEY, SESSION_ID_KEY } from '@/features/auth/session';
 import { server } from '@/test/msw/server';
+
+function MfaPage() {
+  const { state, search } = useLocation();
+  return <p>MFA page {JSON.stringify(state)} {search}</p>;
+}
 
 function renderAt(url: string) {
   return render(
     <MemoryRouter initialEntries={[url]}>
       <Routes>
         <Route path="/oauth/callback" element={<OAuthCallback />} />
+        <Route path="/auth/mfa" element={<MfaPage />} />
         <Route path={AFTER_SIGN_IN_PATH} element={<p>Profile page</p>} />
       </Routes>
     </MemoryRouter>
@@ -44,6 +50,15 @@ describe('OAuthCallback', () => {
     expect(localStorage.getItem(ACCESS_TOKEN_KEY)).toBe('access.jwt.token');
     expect(localStorage.getItem(REFRESH_TOKEN_KEY)).toBe('refresh-token');
     expect(localStorage.getItem(SESSION_ID_KEY)).toBe('s-1');
+  });
+
+  it('goes on to the second step, still on the way to the application', async () => {
+    exchangeReturning(() => HttpResponse.json({ mfaToken: 'mfa-1', expiresAt: '2026-12-26T04:05:00Z' }, { status: 202 }));
+
+    renderAt('/oauth/callback?code=abc123&flow=oauth&request=client_id%3Dacme');
+
+    expect(await screen.findByText(/MFA page/)).toHaveTextContent('{"mfaToken":"mfa-1"} ?flow=oauth&request=client_id%3Dacme');
+    expect(localStorage.getItem(ACCESS_TOKEN_KEY)).toBeNull();
   });
 
   it('shows an error when the code was rejected', async () => {

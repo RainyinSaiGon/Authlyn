@@ -101,6 +101,9 @@ authlyn:
     allow-ephemeral-key: ${AUTHLYN_JWT_ALLOW_EPHEMERAL_KEY:false}
   security:
     bcrypt-strength: ${AUTHLYN_BCRYPT_STRENGTH:12}
+    # 32 random bytes in base64. Encrypts the secrets of authenticator apps; without it, users can't turn on
+    # two-step sign-in. Changing it breaks the apps that are already set up.
+    mfa-encryption-key: ${AUTHLYN_MFA_ENCRYPTION_KEY:}
     trusted-proxy-cidrs: ${AUTHLYN_TRUSTED_PROXY_CIDRS:}
   admin:
     # Users promoted to platform admin at startup, if their email is verified. Comma-separated.

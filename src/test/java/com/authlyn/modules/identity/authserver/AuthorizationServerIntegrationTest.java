@@ -559,6 +559,17 @@ class AuthorizationServerIntegrationTest {
         mockMvc.perform(get("/api/me").header(HttpHeaders.AUTHORIZATION, ownToken(EMAIL))).andExpect(status().isOk());
     }
 
+    @Test
+    void testTellsApplicationsThatTheUserPassedTheSecondStep() throws Exception {
+        Cookie cookie = signIn();
+        jdbc.update("UPDATE sessions SET multi_factor = TRUE");
+
+        JsonNode tokens = exchange(codeFrom(cookie, Map.of("scope", "openid")));
+
+        assertEquals(List.of("pwd", "mfa"), decode(tokens, "id_token").getClaimAsStringList("amr"));
+        assertEquals(List.of("pwd", "mfa"), decode(tokens, "access_token").getClaimAsStringList("amr"));
+    }
+
     // ----- Signing out -----
 
     @Test

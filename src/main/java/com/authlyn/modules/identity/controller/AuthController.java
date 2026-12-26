@@ -4,6 +4,7 @@ import java.util.UUID;
 
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -15,11 +16,14 @@ import org.springframework.web.server.ResponseStatusException;
 
 import com.authlyn.modules.identity.dto.LoginRequest;
 import com.authlyn.modules.identity.dto.LoginResponse;
+import com.authlyn.modules.identity.dto.MfaChallengeRequest;
+import com.authlyn.modules.identity.dto.MfaChallengeResponse;
 import com.authlyn.modules.identity.dto.OAuthCodeExchangeRequest;
 import com.authlyn.modules.identity.dto.PasswordResetConfirmRequest;
 import com.authlyn.modules.identity.dto.PasswordResetRequest;
 import com.authlyn.modules.identity.dto.RefreshRequest;
 import com.authlyn.modules.identity.dto.RefreshResponse;
+import com.authlyn.modules.identity.dto.SignInResponse;
 import com.authlyn.modules.identity.dto.SignupRequest;
 import com.authlyn.modules.identity.dto.SignupResponse;
 import com.authlyn.modules.identity.dto.VerifyEmailRequest;
@@ -68,15 +72,27 @@ public class AuthController {
     }
 
     @PostMapping("/api/public/auth/login")
-    public LoginResponse login(@Valid @RequestBody LoginRequest request,
-                               @RequestHeader(value = HttpHeaders.USER_AGENT, required = false) String userAgent) {
-        return loginService.login(request, userAgent);
+    public ResponseEntity<SignInResponse> login(@Valid @RequestBody LoginRequest request,
+                                                @RequestHeader(value = HttpHeaders.USER_AGENT, required = false) String userAgent) {
+        return withStatus(loginService.login(request, userAgent));
+    }
+
+    /** The second step of a sign-in that was answered with 202. */
+    @PostMapping("/api/public/auth/mfa/challenge")
+    public LoginResponse completeMfa(@Valid @RequestBody MfaChallengeRequest request,
+                                     @RequestHeader(value = HttpHeaders.USER_AGENT, required = false) String userAgent) {
+        return loginService.completeMfa(request, userAgent);
     }
 
     /** Exchanges the one-time code from the social-login redirect for tokens. */
     @PostMapping("/api/public/auth/oauth/exchange")
-    public LoginResponse exchangeOAuthCode(@Valid @RequestBody OAuthCodeExchangeRequest request) {
-        return oauthLoginCodeService.exchange(request.code());
+    public ResponseEntity<SignInResponse> exchangeOAuthCode(@Valid @RequestBody OAuthCodeExchangeRequest request) {
+        return withStatus(oauthLoginCodeService.exchange(request.code()));
+    }
+
+    private static ResponseEntity<SignInResponse> withStatus(SignInResponse response) {
+        return ResponseEntity.status(response instanceof MfaChallengeResponse ? HttpStatus.ACCEPTED : HttpStatus.OK)
+                .body(response);
     }
 
     @PostMapping("/api/public/auth/refresh")

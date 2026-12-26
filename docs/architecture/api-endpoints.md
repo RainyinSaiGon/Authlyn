@@ -133,11 +133,36 @@ The account starts with `emailVerified: false`, and a verification link is email
 }
 ```
 
+#### Two-step sign-in answer (`202 Accepted`)
+
+When the user turned on two-step sign-in, no session starts yet:
+
+```json
+{ "mfaToken": "opaque-token", "expiresAt": "2026-12-26T04:05:00Z" }
+```
+
 #### Login expected errors
 
 - `400` malformed payload
 - `401` invalid credentials
 - `429` rate limit exceeded
+
+### 2.2A Second Step
+
+- **Method/Path:** `POST /api/public/auth/mfa/challenge`
+- **Auth:** `public` (the `mfaToken` of a `202` answer, good for 5 minutes and one sign-in)
+- **Mapped service:** `LoginService.completeMfa`
+
+```json
+{ "mfaToken": "opaque-token", "code": "123456" }
+```
+
+- `code` is six digits from the authenticator app or one of the recovery codes. Each works once.
+- `200 OK`: same body as login.
+- `401` the token is unknown, expired or used: start again with the first step
+- `403` the code is wrong or was used before; the token stays valid
+- `429` more than 10 attempts in 15 minutes for this user
+- `503` the server has no encryption key, so it cannot check app codes; recovery codes still work
 
 ### 2.3 Refresh Token Rotation
 
@@ -287,7 +312,7 @@ The account starts with `emailVerified: false`, and a verification link is email
 ```
 
 - `200 OK` with the 20 newest events about the caller's account, newest first.
-- `session.started` is a sign-in and the only type with a `userAgent`, which can be `null`. The other types are the `session.*` and `user.*` events of section 6A.8. Who caused an event is left out.
+- `session.started` is a sign-in and the only type with a `userAgent`, which can be `null`. The other types are the `session.*`, `user.*` and `mfa.*` events of section 6A.8. Who caused an event is left out.
 
 ### 2.7 Password Reset Request
 
@@ -368,6 +393,29 @@ The account starts with `emailVerified: false`, and a verification link is email
 - `400` the account has no email address (some GitHub accounts)
 - `429` rate limit exceeded
 
+### 2.11 Two-Step Sign-In Settings
+
+- **Auth:** `bearer-user`
+- **Mapped service:** `MfaEnrollmentService`
+
+| Method/Path | Body | Result |
+| --- | --- | --- |
+| `GET /api/auth/mfa` | | `200 OK` with the status below |
+| `POST /api/auth/mfa/totp/enroll` | `{ "password" }` | `200 OK`: `{ "secret", "otpauthUri" }`. Not on yet; asking again replaces the secret |
+| `POST /api/auth/mfa/totp/confirm` | `{ "code" }` | `200 OK`: `{ "recoveryCodes": [8 codes] }`, shown only this once. Now it is on |
+| `POST /api/auth/mfa/totp/disable` | `{ "code" }` | `204 No Content`: deletes the secret and the recovery codes |
+| `POST /api/auth/mfa/recovery-codes` | `{ "code" }` | `200 OK`: 8 new recovery codes; the old ones stop working |
+
+```json
+{ "available": true, "enabled": true, "enabledAt": "2026-12-26T04:00:00Z", "recoveryCodesLeft": 8 }
+```
+
+- `available` is `false` when `AUTHLYN_MFA_ENCRYPTION_KEY` is not set. Turning it on then answers `503`.
+- `password` is needed only when the account has one.
+- `code` is an app code, and for the last two rows a recovery code works too.
+- `403` wrong password or code; `409` already on, or nothing to confirm or turn off; `429` more than 10 attempts in 15 minutes.
+- Turning it on or off, and using a recovery code, sends an email. Other sessions stay signed in.
+
 ---
 
 ## 3. OAuth2 Social Login
@@ -392,6 +440,7 @@ OAuth2 login is active only when at least one provider (`google` or `github`) is
 ${authlyn.web.oauth2-redirect-uri}?code=<one-time-code>
 ```
 
+- A user with two-step sign-in gets no session yet. The redirect also carries `flow=oauth&request=...` when the sign-in was on the way to another application, and the exchange below answers `202`.
 - Tokens are never placed in the URL. The frontend exchanges the code with `POST /api/public/auth/oauth/exchange`.
 - Account resolution: a known `(provider, providerUserId)` signs in as its linked user. Otherwise the provider email is used only when the provider sends `email_verified=true`, and links to an existing account only if that account's email is verified too. Any other email match is refused with `?error=account_link_required`. GitHub sends no `email_verified`, so its email is treated as unverified.
 - Other error redirects: `?error=account_disabled` (linked user deleted).
@@ -403,7 +452,7 @@ Default redirect URI: `http://localhost:5173/oauth/callback`
 - **Method/Path:** `POST /api/public/auth/oauth/exchange`
 - **Auth:** `public` (one-time code in body)
 - **Mapped service:** `OAuthLoginCodeService.exchange`
-- Request: `{ "code": "..." }`. Response (`200 OK`): same shape as the login response (`userId`, `sessionId`, `accessToken`, `refreshToken`, `expiresAt`).
+- Request: `{ "code": "..." }`. Response (`200 OK`): same shape as the login response (`userId`, `sessionId`, `accessToken`, `refreshToken`, `expiresAt`), or the `202` answer of section 2.2 when a second step is needed.
 - Errors: `401` unknown, expired or already used code, or the session was revoked.
 
 ---
@@ -735,6 +784,9 @@ Out-of-range parameters return `400`.
 | `user.profile_updated` | a user changes their display name | |
 | `user.email_verified` | a user opens the link sent to their email | |
 | `user.platform_admin_granted` | startup promotes a bootstrap admin (no actor) | |
+| `mfa.totp_enrolled`, `mfa.totp_removed` | a user turns two-step sign-in on or off | |
+| `mfa.recovery_code_used` | a recovery code is used | `left` |
+| `mfa.recovery_codes_replaced` | a user asks for new recovery codes | |
 | `organization.created` | | `slug` |
 | `organization.member_added` | | |
 | `role.created`, `role.assigned`, `role.revoked` | | `role` (its key) |
@@ -894,6 +946,7 @@ Each row is written in the same transaction as the action. Sign-ins are not audi
 - **Auth:** `public`, same rate limit as login (section 2.2)
 - **Request:** `{ "email": "...", "password": "..." }`
 - **Success:** `204 No Content` and `Set-Cookie: AUTHLYN_AS=...; HttpOnly; Secure; SameSite=Lax; Path=/`. Creates a normal session; no tokens are returned in the body.
+- **Second step:** `202 { mfaToken, expiresAt }` and no cookie when the user turned on two-step sign-in. `POST /api/public/auth/browser-session/mfa` with `{ "mfaToken", "code" }` then answers `204` and sets the cookie; its errors are those of section 2.2A.
 - **Errors:** same as login (`401` with no hint whether the email exists, `429`).
 - **Sign out:** `DELETE /api/public/auth/browser-session` revokes that session and clears the cookie (`204`).
 
@@ -980,7 +1033,7 @@ The first four are **implemented**, except `amr` on first-party tokens.
 
 ### 8.2 Advanced IAM
 
-- TOTP MFA enrollment and challenge
+- An admin turning off two-step sign-in for a user who lost both phone and recovery codes
 - Passkey (WebAuthn) registration and authentication
 - Session management UI (view + revoke individual sessions)
 - Token exchange (RFC 8693) and pushed authorization requests (Phase 3)

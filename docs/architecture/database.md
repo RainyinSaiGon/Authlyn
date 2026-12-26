@@ -32,6 +32,8 @@ Migration SQL files remain the implementation source of truth. This document des
 | `oauth2_authorization` | `modules.identity` | One application's access for one user: Spring Authorization Server's standard table, plus `session_id` and `created_at`. `session_id` is empty for a service's own token. `principal_name` is the user id (the client id for a service), and code, access and refresh token values are SHA-256 hashes | `SessionAuthorizationService` |
 | `oauth2_used_refresh_token` | `modules.identity` | Hashes of refresh tokens an application already exchanged, to notice stolen ones | `SessionAuthorizationService` |
 | `oauth2_authorization_consent` | `modules.identity` | What a user allowed an application to do: Spring's standard table, plus `granted_at`. `consents` below is for privacy and legal consent, not for this | Spring's `JdbcOAuth2AuthorizationConsentService` |
+| `mfa_totp_factors` | `modules.identity` | Authenticator app of a user (`V10`) | `modules.identity.mfa` |
+| `mfa_recovery_codes` | `modules.identity` | Recovery codes for two-step sign-in (`V10`) | `modules.identity.mfa` |
 | `sessions` | `modules.identity` | User login sessions and device context | login/refresh/logout services |
 | `refresh_tokens` | `modules.identity` | One-time refresh rotation chain | login/refresh/logout services |
 | `identities` | `modules.federation` (with identity integration) | External provider links (social/enterprise) | federation identity-link service |
@@ -57,6 +59,7 @@ From the baseline migration:
 - `org_members.user_id -> users.id` (`ON DELETE CASCADE`)
 - `sessions.user_id -> users.id` (`ON DELETE CASCADE`)
 - `sessions.org_id -> organizations.id` (`ON DELETE SET NULL`)
+- `mfa_totp_factors.user_id` and `mfa_recovery_codes.user_id -> users.id` (`ON DELETE CASCADE`)
 - `refresh_tokens.user_id -> users.id` (`ON DELETE CASCADE`)
 - `refresh_tokens.session_id -> sessions.id` (`ON DELETE CASCADE`)
 - `oauth2_authorization.session_id -> sessions.id` (`ON DELETE CASCADE`)
@@ -88,6 +91,8 @@ From the baseline migration:
 - `organizations`: unique `slug`
 - `org_members`: unique membership pair (`org_id`, `user_id`)
 - `refresh_tokens`: unique `token_hash`
+- `mfa_totp_factors`: one row per user (`user_id` is the primary key)
+- `mfa_recovery_codes`: unique `code_hash`
 - `sessions`: unique `browser_token_hash`
 - `identities`: unique provider identity (`provider`, `provider_user_id`)
 - `roles`: unique org role key (`org_id`, `key`)
@@ -144,7 +149,7 @@ Expected hot reads:
 
 - Session lifecycle details are defined in `docs/architecture/state-machine.md`.
 - `sessions.expires_at` and `sessions.revoke_reason` are available for explicit expiry/revocation persistence.
-- `sessions.sign_in_method` is `pwd` or `fed`, and empty for sessions older than `V9`. `sessions.browser_token_hash` is the hash of the `AUTHLYN_AS` cookie, only for sessions started to sign in to another application.
+- `sessions.sign_in_method` is `pwd` or `fed`, and empty for sessions older than `V9`. `sessions.browser_token_hash` is the hash of the `AUTHLYN_AS` cookie, only for sessions started to sign in to another application. `sessions.multi_factor` (`V10`) says whether the user also passed the second step.
 - An application's authorization works only while its session is active. Finished ones older than a day are deleted when the same user signs in to an application again.
 - Refresh token lifecycle and reuse detection rules are defined in `docs/architecture/state-machine.md`.
 - `refresh_tokens.replaced_by_token_id`, `revoked_at`, and `reuse_detected` support rotation chain and abuse detection.
@@ -159,7 +164,12 @@ Expected hot reads:
 
 - `users.platform_role` (`V5`) is `VARCHAR(16) NOT NULL DEFAULT 'user'`, `CHECK (platform_role IN ('user','admin'))`. It marks platform admins and is separate from `org_members.status` and `roles`.
 
-### 5.4 Soft delete usage
+### 5.4 Two-step sign-in
+
+- `mfa_totp_factors.confirmed_at` is empty until the user proves the app works; only then does sign-in ask for a code. `last_used_step` is the 30-second step of the newest accepted code, so no code works twice.
+- `mfa_recovery_codes.used_at` marks a used code. Turning two-step sign-in off deletes both kinds of rows.
+
+### 5.5 Soft delete usage
 
 - `users` and `organizations` include `deleted_at` for soft-delete workflows.
 - Related data cleanup is currently driven by FK delete behavior and future policy tasks.
@@ -167,13 +177,13 @@ Expected hot reads:
 ## 6. Security and Privacy Notes
 
 - `password_hash`, `token_hash`, `key_hash`, and `secret_hash` are hashed artifacts; raw values must not be persisted.
+- `mfa_totp_factors.encrypted_secret` is encrypted (AES-GCM) with `AUTHLYN_MFA_ENCRYPTION_KEY`, because checking a code needs the secret itself.
 - `metadata_private` in `users` is sensitive domain data and should not be returned by public API contracts.
 - `audit_logs.details` should avoid storing raw secrets or credentials.
 
 ## 7. Next Additions (Planned)
 
 - Phone verification tokens
-- MFA factors and recovery codes
 - WebAuthn credential registries
 - Billing, quotas, and usage tracking tables
 
