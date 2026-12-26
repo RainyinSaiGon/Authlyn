@@ -729,6 +729,7 @@ Out-of-range parameters return `400`.
 | `session.revoked` | a user signs out one of their other sessions; one event per session | `sessionId` |
 | `session.refresh_reuse_detected` | a used refresh token is replayed, which revokes the session; once per token | `sessionId` |
 | `oauth.refresh_reuse_detected` | an application's used refresh token is replayed, which ends that application's access | `clientId` |
+| `oauth.grant_revoked` | a user takes back what they allowed an application to do | `clientId` |
 | `user.password_changed` | a signed-in user changes their password | |
 | `user.password_reset` | a user sets a new password from a reset link | |
 | `user.profile_updated` | a user changes their display name | |
@@ -745,7 +746,7 @@ Each row is written in the same transaction as the action. Sign-ins are not audi
 
 ## 7. OAuth 2.1 / OpenID Connect Authorization Server (Phase 2)
 
-> **Status:** signing users in to applications is **implemented**: 7.1 to 7.4, 7.7, 7.9, 7.10 and 7.12. **Not built yet:** revocation (7.5), introspection (7.6), logout (7.8), `client_credentials`, the `organization` parameter, 7.11 and 7.13. Discovery lists only what works. Design, scope decisions and the token model are in [oidc-authorization-server.md](./oidc-authorization-server.md). Endpoints use the Spring Authorization Server default paths.
+> **Status:** signing users in to applications is **implemented**: 7.1 to 7.4, 7.7 and 7.9 to 7.12. **Not built yet:** revocation (7.5), introspection (7.6), logout (7.8), `client_credentials`, the `organization` parameter and 7.13. Discovery lists only what works. Design, scope decisions and the token model are in [oidc-authorization-server.md](./oidc-authorization-server.md). Endpoints use the Spring Authorization Server default paths.
 
 **Conventions for this section**
 
@@ -894,8 +895,8 @@ Each row is written in the same transaction as the action. Sign-ins are not audi
 
 ### 7.11 My Authorized Applications (UC-25)
 
-- `GET /api/me/oauth/authorizations` — `bearer-user`. Lists clients the user has consented to: `[{ "clientId", "name", "logoUri", "scopes": [...], "grantedAt" }]`.
-- `DELETE /api/me/oauth/authorizations/{clientId}` — `bearer-user`. Withdraws consent and revokes that client's tokens for the user. `204`; `404` if there is no consent.
+- `GET /api/me/oauth/authorizations` — `bearer-user`. Lists the clients the user allowed on the consent page, by name: `[{ "clientId", "name", "logoUri", "homepageUri", "scopes": [{ "scope", "description" }], "grantedAt" }]`. Disabled clients are included; first-party clients never asked, so they are not.
+- `DELETE /api/me/oauth/authorizations/{clientId}` — `bearer-user`. Withdraws consent, which ends the client's codes and refresh tokens for the user on every device. Authlyn's own API and `/userinfo` refuse its access tokens at once; an API that validates tokens offline accepts them until they expire (15 minutes at most). Audited as `oauth.grant_revoked`. `204`; `404` if there is no consent.
 
 ### 7.12 OAuth Client Registry (admin)
 

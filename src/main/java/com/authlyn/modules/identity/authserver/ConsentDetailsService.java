@@ -1,9 +1,7 @@
 package com.authlyn.modules.identity.authserver;
 
 import java.util.Arrays;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -22,8 +20,6 @@ import com.authlyn.modules.identity.repository.UserJpaRepository;
 /** What the permission page shows. Spring checks the answer itself, so nothing here is a security decision. */
 @Service
 public class ConsentDetailsService {
-
-    private static final Map<String, String> DESCRIPTIONS = descriptions();
 
     private final OAuthClientRepository clients;
     private final UserJpaRepository users;
@@ -47,23 +43,7 @@ public class ConsentDetailsService {
                 new ConsentDetailsResponse.Client(clientId, client.registration().getClientName(),
                         client.logoUri(), client.homepageUri()),
                 session.flatMap(s -> users.findById(s.getUserId())).map(UserEntity::getEmail).orElse(null),
-                DESCRIPTIONS.entrySet().stream()
-                        .filter(known -> requested.contains(known.getKey()))
-                        .map(known -> new ConsentDetailsResponse.RequestedScope(known.getKey(), known.getValue()))
-                        .toList(),
+                ScopeDescription.of(requested),
                 given == null ? List.of() : given.getScopes().stream().sorted().toList());
-    }
-
-    /** In the order the page lists them. */
-    private static Map<String, String> descriptions() {
-        Map<String, String> descriptions = new LinkedHashMap<>();
-        descriptions.put("openid", "Know which Authlyn account is yours");
-        descriptions.put("profile", "See your name");
-        descriptions.put("email", "See your email address");
-        descriptions.put("orgs:read", "See your organizations, members and roles");
-        descriptions.put("orgs:write", "Create organizations, and manage members and roles where you are an admin");
-        descriptions.put("admin", "Manage the whole Authlyn platform as you");
-        descriptions.put("offline_access", "Keep this access while you are not using the app");
-        return descriptions;
     }
 }

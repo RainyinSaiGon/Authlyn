@@ -62,6 +62,10 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
@@ -340,15 +344,21 @@ class AuthorizationServerIntegrationTest {
     }
 
     @Test
+    void testAsksEvenWhenTheApplicationOnlyWantsToKnowWhoTheUserIs() throws Exception {
+        Cookie cookie = signIn();
+        URI request = authorizeUri(Map.of("scope", "openid"));
+
+        String consentPage = redirectOf(mockMvc.perform(get(request).cookie(cookie)));
+
+        assertTrue(consentPage.startsWith(FRONTEND + "/oauth/consent"), consentPage);
+        assertTrue(redirectOf(consent(cookie, consentPage, "openid")).startsWith(CALLBACK + "?code="));
+        assertTrue(redirectOf(mockMvc.perform(get(request).cookie(cookie))).startsWith(CALLBACK + "?code="));
+    }
+
+    @Test
     void testOnlyTheUserWhoWasAskedCanAnswer() throws Exception {
         String consentPage = redirectOf(mockMvc.perform(get(authorizeUri(Map.of())).cookie(signIn())));
-        UserEntity other = new UserEntity();
-        other.setId(UUID.randomUUID());
-        other.setEmail("eve@example.com");
-        other.setPasswordHash(passwordEncoder.encode(PASSWORD));
-        other.setCreatedAt(Instant.now());
-        other.setUpdatedAt(Instant.now());
-        users.save(other);
+        addUser("eve@example.com");
 
         Cookie eve = signIn("eve@example.com");
         assertTrue(redirectOf(consent(eve, consentPage, "openid", "profile")).startsWith(FRONTEND + "/oauth/error"));
@@ -486,6 +496,67 @@ class AuthorizationServerIntegrationTest {
                 .andExpect(status().isBadRequest());
     }
 
+    // ----- Applications a user allowed -----
+
+    @Test
+    void testListsWhatTheUserAllowedAndTakesItBack() throws Exception {
+        register("console", OAuthClientType.PUBLIC, true, List.of("openid"));
+        Cookie cookie = signIn();
+        JsonNode tokens = exchange(codeFrom(cookie, Map.of("scope", "openid offline_access")));
+        String unusedCode = codeFrom(cookie, Map.of("scope", "openid offline_access"));
+        // A trusted application never asked, so there is nothing to list.
+        codeFrom(cookie, Map.of("client_id", "console", "scope", "openid"));
+        String own = ownToken(EMAIL);
+        String path = "/api/me/oauth/authorizations";
+
+        mockMvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, own))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].clientId", contains("acme")))
+                .andExpect(jsonPath("$[0].name").value("App acme"))
+                .andExpect(jsonPath("$[0].scopes[*].scope", contains("openid", "offline_access")))
+                .andExpect(jsonPath("$[0].grantedAt").exists());
+        // An application can't see or change this, not even its own entry.
+        mockMvc.perform(delete(path + "/acme").header(HttpHeaders.AUTHORIZATION, bearer(tokens)))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(delete(path + "/acme").header(HttpHeaders.AUTHORIZATION, own)).andExpect(status().isNoContent());
+
+        refresh(tokens, "acme").andExpect(status().isBadRequest());
+        token(codeForm(unusedCode)).andExpect(status().isBadRequest());
+        mockMvc.perform(get("/userinfo").header(HttpHeaders.AUTHORIZATION, bearer(tokens)))
+                .andExpect(status().isUnauthorized());
+        verify(redisSessionStateService).endApplicationAccess(eq(userId.toString()), eq("acme"), any(), any());
+        assertTrue(redirectOf(mockMvc.perform(get(authorizeUri(Map.of("scope", "openid"))).cookie(cookie)))
+                .contains("/oauth/consent"));
+        assertEquals(1, auditLogs.findAll().stream()
+                .filter(event -> "oauth.grant_revoked".equals(event.getEventType())).count());
+        mockMvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, own)).andExpect(jsonPath("$").isEmpty());
+        mockMvc.perform(delete(path + "/acme").header(HttpHeaders.AUTHORIZATION, own)).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void testTakingAccessBackLeavesOtherUsersAlone() throws Exception {
+        addUser("eve@example.com");
+        JsonNode tokens = tokensFor("openid offline_access");
+
+        mockMvc.perform(delete("/api/me/oauth/authorizations/acme")
+                .header(HttpHeaders.AUTHORIZATION, ownToken("eve@example.com"))).andExpect(status().isNotFound());
+
+        refresh(tokens, "acme").andExpect(status().isOk());
+    }
+
+    @Test
+    void testRefusesAnApplicationsTokenOnceItsAccessEnded() throws Exception {
+        JsonNode tokens = tokensFor("openid orgs:read");
+        mockMvc.perform(get("/api/orgs").header(HttpHeaders.AUTHORIZATION, bearer(tokens))).andExpect(status().isOk());
+
+        when(redisSessionStateService.isApplicationAccessEnded(eq(userId.toString()), eq("acme"), any())).thenReturn(true);
+
+        mockMvc.perform(get("/api/orgs").header(HttpHeaders.AUTHORIZATION, bearer(tokens)))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/me").header(HttpHeaders.AUTHORIZATION, ownToken(EMAIL))).andExpect(status().isOk());
+    }
+
     // ----- Discovery -----
 
     @Test
@@ -541,6 +612,23 @@ class AuthorizationServerIntegrationTest {
         UserEntity user = users.findById(userId).orElseThrow();
         user.setPlatformRole(role);
         users.save(user);
+    }
+
+    private void addUser(String email) {
+        UserEntity other = new UserEntity();
+        other.setId(UUID.randomUUID());
+        other.setEmail(email);
+        other.setPasswordHash(passwordEncoder.encode(PASSWORD));
+        other.setCreatedAt(Instant.now());
+        other.setUpdatedAt(Instant.now());
+        users.save(other);
+    }
+
+    /** What Authlyn's own frontend sends. */
+    private String ownToken(String email) throws Exception {
+        return "Bearer " + body(mockMvc.perform(post("/api/public/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(Map.of("email", email, "password", PASSWORD))))
+                .andExpect(status().isOk())).get("accessToken").asString();
     }
 
     private Cookie signIn() throws Exception {

@@ -1,6 +1,5 @@
 package com.authlyn.modules.identity.authserver;
 
-import java.util.Set;
 import java.util.function.Consumer;
 
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -8,7 +7,6 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
 import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest;
-import org.springframework.security.oauth2.core.oidc.OidcScopes;
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationConsent;
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationService;
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeRequestAuthenticationContext;
@@ -63,7 +61,10 @@ class AuthorizeRequestRules {
         }
     }
 
-    /** Spring's own rule, plus {@code prompt=consent}. */
+    /**
+     * Everyone is asked once per application, and again for new scopes or {@code prompt=consent}. Spring's own
+     * rule never asks when {@code openid} is all an application wants, but that already tells it who the user is.
+     */
     private static boolean needsConsent(OAuth2AuthorizationCodeRequestAuthenticationContext context) {
         OAuth2AuthorizationRequest request = context.getAuthorizationRequest();
         if (!context.getRegisteredClient().getClientSettings().isRequireAuthorizationConsent()) {
@@ -73,8 +74,7 @@ class AuthorizeRequestRules {
             return true;
         }
         OAuth2AuthorizationConsent given = context.getAuthorizationConsent();
-        return !request.getScopes().equals(Set.of(OidcScopes.OPENID))
-                && (given == null || !given.getScopes().containsAll(request.getScopes()));
+        return given == null || !given.getScopes().containsAll(request.getScopes());
     }
 
     /**
