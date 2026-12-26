@@ -20,6 +20,7 @@ import com.authlyn.modules.identity.dto.RefreshResponse;
 import com.authlyn.modules.identity.repository.RefreshTokenJpaRepository;
 import com.authlyn.modules.identity.repository.SessionJpaRepository;
 import com.authlyn.modules.identity.repository.UserJpaRepository;
+import com.authlyn.modules.platform.service.AuditLogService;
 import com.authlyn.shared.security.TokenUtil;
 import com.authlyn.shared.security.jwt.AuthlynJwtProperties;
 import com.authlyn.shared.security.jwt.JwtTokenService;
@@ -56,7 +57,7 @@ class RefreshServiceTest {
         jwtTokenService = mock(JwtTokenService.class);
         redisSessionStateService = mock(RedisSessionStateService.class);
         service = new RefreshService(refreshTokenRepository, sessionRepository, userRepository, jwtTokenService,
-            new AuthlynJwtProperties(), redisSessionStateService, new SimpleMeterRegistry());
+            new AuthlynJwtProperties(), redisSessionStateService, mock(AuditLogService.class), new SimpleMeterRegistry());
     }
 
     @Test

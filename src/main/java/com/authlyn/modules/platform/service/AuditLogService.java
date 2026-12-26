@@ -21,10 +21,18 @@ public class AuditLogService {
 
     /**
      * Records an event in the caller's transaction, so the action and its audit row commit or
-     * fail together. Never put secrets or tokens in {@code details}.
+     * fail together. Event types are listed in api-endpoints.md section 6A.8. The actor or target
+     * may be null. Never put secrets or tokens in {@code details}.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void record(UUID actorUserId, UUID targetUserId, String eventType, Map<String, String> details) {
-        auditLogRepository.save(new AuditLogEntity(actorUserId, targetUserId, eventType, details));
+        auditLogRepository.save(new AuditLogEntity(null, actorUserId, targetUserId, eventType, details));
+    }
+
+    /** Like {@link #record}, for an event inside an organization. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void recordInOrganization(UUID orgId, UUID actorUserId, UUID targetUserId, String eventType,
+                                     Map<String, String> details) {
+        auditLogRepository.save(new AuditLogEntity(orgId, actorUserId, targetUserId, eventType, details));
     }
 }

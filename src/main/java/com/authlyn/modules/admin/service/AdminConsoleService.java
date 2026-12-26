@@ -7,7 +7,6 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -50,7 +49,6 @@ import jakarta.persistence.criteria.Predicate;
 public class AdminConsoleService {
 
     private static final int RECENT_SIGN_INS = 5;
-    private static final char LIKE_ESCAPE = '\\';
 
     private final UserJpaRepository userRepository;
     private final SessionJpaRepository sessionRepository;
@@ -128,20 +126,15 @@ public class AdminConsoleService {
             }
             if (query != null && !query.isBlank()) {
                 String text = query.strip();
-                String pattern = "%" + escapeLike(text.toLowerCase(Locale.ROOT)) + "%";
+                String pattern = LikePattern.containing(text);
                 List<Predicate> any = new ArrayList<>();
-                any.add(builder.like(builder.lower(user.get("email")), pattern, LIKE_ESCAPE));
-                any.add(builder.like(builder.lower(user.get("displayName")), pattern, LIKE_ESCAPE));
+                any.add(builder.like(builder.lower(user.get("email")), pattern, LikePattern.ESCAPE));
+                any.add(builder.like(builder.lower(user.get("displayName")), pattern, LikePattern.ESCAPE));
                 parseUuid(text).ifPresent(id -> any.add(builder.equal(user.get("id"), id)));
                 all.add(builder.or(any.toArray(Predicate[]::new)));
             }
             return builder.and(all.toArray(Predicate[]::new));
         };
-    }
-
-    /** So that "%" and "_" in a search are matched literally. */
-    private static String escapeLike(String text) {
-        return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }
 
     private static Optional<UUID> parseUuid(String text) {

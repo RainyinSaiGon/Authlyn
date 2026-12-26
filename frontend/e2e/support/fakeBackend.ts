@@ -14,12 +14,15 @@ import type { BrowserContext, Route } from '@playwright/test';
 type User = { userId: string; email: string; password: string; displayName: string | null; createdAt: string; admin: boolean };
 type Session = { sessionId: string; userId: string; revoked: boolean; createdAt: string; userAgent: string | null };
 
+const CREATED_AT = '2024-03-12T00:00:00Z';
+
 export class FakeBackend {
   private users = new Map<string, User>();
   private sessions = new Map<string, Session>();
   private accessTokens = new Map<string, string>(); // token -> sessionId
   private refreshTokens = new Map<string, { sessionId: string; used: boolean }>();
   private resetTokens = new Map<string, { email: string; used: boolean }>();
+  private auditEvents: object[] = []; // oldest first
   private counter = 0;
 
   /** Calls by endpoint, e.g. calls['POST /api/public/auth/refresh']. */
@@ -29,7 +32,7 @@ export class FakeBackend {
 
   addUser(email: string, password: string, displayName: string | null = null, admin = false): User {
     const user: User = {
-      userId: `user-${++this.counter}`, email, password, displayName, createdAt: '2024-03-12T00:00:00Z', admin,
+      userId: `user-${++this.counter}`, email, password, displayName, createdAt: CREATED_AT, admin,
     };
     this.users.set(email, user);
     return user;
@@ -56,6 +59,7 @@ export class FakeBackend {
 
   async install(context: BrowserContext): Promise<void> {
     await context.route('**/api/**', (route) => this.handle(route));
+    await context.route('**/.well-known/jwks.json', (route) => this.handle(route));
   }
 
   private async handle(route: Route): Promise<void> {
@@ -119,13 +123,15 @@ export class FakeBackend {
         for (const s of this.sessions.values()) if (s.userId === user.userId) s.revoked = true;
         return status(route, 204);
       }
+      case 'GET /.well-known/jwks.json':
+        return json(route, 200, { keys: [{ kty: 'RSA', kid: 'authlyn-key-1', use: 'sig', alg: 'RS256', n: 'x'.repeat(342), e: 'AQAB' }] });
       default:
         this.unhandled.push(key);
         return status(route, 404);
     }
   }
 
-  /** The admin console (§6A). Search, paging and organizations are left to the backend's own tests. */
+  /** The admin console (§6A). Filters and paging are left to the backend's own tests. */
   private handleAdmin(route: Route, key: string, path: string): Promise<void> {
     const caller = this.sessionFor(route.request().headers()['authorization']);
     if (!caller) return status(route, 401);
@@ -159,6 +165,17 @@ export class FakeBackend {
     if (key === 'GET /api/admin/users') return json(route, 200, page([...this.users.values()].map(userJson)));
     if (key === 'GET /api/admin/sessions') return json(route, 200, page(active.map(sessionJson)));
 
+    if (key === 'GET /api/admin/organizations') {
+      return json(route, 200, page([{ id: 'org-1', name: 'Pagoda', slug: 'pagoda', createdAt: CREATED_AT, members: 2, roles: 1 }]));
+    }
+    if (key === 'GET /api/admin/roles') {
+      return json(route, 200, page([{
+        id: 'role-1', key: 'billing', name: 'Billing', description: null, systemRole: false,
+        organization: { id: 'org-1', name: 'Pagoda' }, assignments: 1, createdAt: CREATED_AT,
+      }]));
+    }
+    if (key === 'GET /api/admin/audit-log') return json(route, 200, page([...this.auditEvents].reverse()));
+
     const [, , , collection, id] = path.split('/');
     if (collection === 'users' && route.request().method() === 'GET') {
       const user = [...this.users.values()].find((u) => u.userId === id);
@@ -172,6 +189,12 @@ export class FakeBackend {
       const session = this.sessions.get(id ?? '');
       if (!session) return status(route, 404);
       session.revoked = true;
+      const ref = ({ userId, email, displayName }: User) => ({ id: userId, email, displayName });
+      this.auditEvents.push({
+        id: `event-${++this.counter}`, eventType: 'session.admin_revoked', actor: ref(this.userById(caller.userId)),
+        target: ref(this.userById(session.userId)), organization: null, details: { sessionId: session.sessionId },
+        createdAt: new Date().toISOString(),
+      });
       return status(route, 204);
     }
     this.unhandled.push(key);

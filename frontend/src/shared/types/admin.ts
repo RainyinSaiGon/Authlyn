@@ -57,3 +57,44 @@ export type AdminUserDetail = AdminUserSummary & {
   signInMethods: string[];
   sessions: AdminSession[];
 };
+
+/** `GET /api/admin/organizations` (§6A.6). */
+export type AdminOrganization = {
+  id: string;
+  name: string;
+  slug: string;
+  createdAt: string;
+  members: number;
+  roles: number;
+};
+
+/** `GET /api/admin/roles` (§6A.7). */
+export type AdminRole = {
+  id: string;
+  key: string;
+  name: string;
+  description: string | null;
+  systemRole: boolean;
+  organization: { id: string; name: string };
+  assignments: number;
+  createdAt: string;
+};
+
+type AuditUser = { id: string; email: string; displayName: string | null };
+
+/** `GET /api/admin/audit-log` (§6A.8). */
+export type AdminAuditEvent = {
+  id: string;
+  eventType: string;
+  /** `null` when the system acted on its own. */
+  actor: AuditUser | null;
+  target: AuditUser | null;
+  organization: { id: string; name: string } | null;
+  details: Record<string, string>;
+  createdAt: string;
+};
+
+/** The public signing keys at `GET /.well-known/jwks.json`. */
+export type JwkSet = {
+  keys: { kid: string; kty: string; alg: string; use: string; n: string; e: string }[];
+};

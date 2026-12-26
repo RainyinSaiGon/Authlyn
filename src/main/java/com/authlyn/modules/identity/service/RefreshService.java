@@ -2,6 +2,7 @@ package com.authlyn.modules.identity.service;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Map;
 import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
@@ -17,6 +18,7 @@ import com.authlyn.modules.identity.dto.RefreshResponse;
 import com.authlyn.modules.identity.repository.RefreshTokenJpaRepository;
 import com.authlyn.modules.identity.repository.SessionJpaRepository;
 import com.authlyn.modules.identity.repository.UserJpaRepository;
+import com.authlyn.modules.platform.service.AuditLogService;
 import com.authlyn.shared.security.TokenUtil;
 import com.authlyn.shared.security.jwt.AuthlynJwtProperties;
 import com.authlyn.shared.security.jwt.JwtTokenService;
@@ -35,6 +37,7 @@ public class RefreshService {
     private final JwtTokenService jwtTokenService;
     private final AuthlynJwtProperties properties;
     private final RedisSessionStateService redisSessionStateService;
+    private final AuditLogService auditLogService;
     private final Timer rotateTimer;
     private final Counter reuseDetectedCounter;
 
@@ -44,6 +47,7 @@ public class RefreshService {
                           JwtTokenService jwtTokenService,
                           AuthlynJwtProperties properties,
                           RedisSessionStateService redisSessionStateService,
+                          AuditLogService auditLogService,
                           MeterRegistry meterRegistry) {
         this.refreshTokenRepository = refreshTokenRepository;
         this.sessionRepository = sessionRepository;
@@ -51,6 +55,7 @@ public class RefreshService {
         this.jwtTokenService = jwtTokenService;
         this.properties = properties;
         this.redisSessionStateService = redisSessionStateService;
+        this.auditLogService = auditLogService;
         this.rotateTimer = Timer.builder("authlyn.refresh.rotate.duration")
                 .description("Time to complete a refresh token rotation")
                 .register(meterRegistry);
@@ -84,6 +89,10 @@ public class RefreshService {
         // Reuse detection: token was already rotated — this is a stolen-token signal.
         // Revoke the entire session family to contain the breach.
         if (token.getReplacedByTokenId() != null) {
+            if (!token.isReuseDetected()) {
+                auditLogService.record(null, token.getUserId(), "session.refresh_reuse_detected",
+                        Map.of("sessionId", token.getSessionId().toString()));
+            }
             token.setReuseDetected(true);
             refreshTokenRepository.save(token);
             redisSessionStateService.revokeSession(token.getSessionId(), token.getExpiresAt(), "reuse_detected");

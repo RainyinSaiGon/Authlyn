@@ -1,34 +1,33 @@
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
 import { MemoryRouter } from 'react-router-dom';
+import { signInAsAdmin } from '@/test/adminToken';
+import { server } from '@/test/msw/server';
 import { JWKS } from './JWKS';
 
-function renderIt() {
-  return render(<MemoryRouter><JWKS /></MemoryRouter>);
-}
+beforeEach(signInAsAdmin);
 
-test('renders page title', () => {
+const renderIt = () => render(<MemoryRouter><JWKS /></MemoryRouter>);
+const URL_SHOWN = `${window.location.origin}/.well-known/jwks.json`;
+
+test('shows the published key and its size', async () => {
   renderIt();
-  expect(screen.getAllByText('JWKS').length).toBeGreaterThanOrEqual(1);
+  expect(await screen.findByRole('heading', { name: 'authlyn-key-1' })).toBeInTheDocument();
+  expect(screen.getByText('RS256 · sig · RSA 2048-bit')).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: URL_SHOWN })).toBeInTheDocument();
 });
 
-test('renders key cards', () => {
+test('copies the address', async () => {
+  const user = userEvent.setup(); // installs a clipboard
   renderIt();
-  expect(screen.getAllByText('authlyn-01').length).toBeGreaterThanOrEqual(1);
-  expect(screen.getByText('authlyn-00')).toBeInTheDocument();
+  await user.click(await screen.findByRole('button', { name: 'Copy URL' }));
+  expect(await screen.findByText('Copied')).toBeInTheDocument();
+  expect(await navigator.clipboard.readText()).toBe(URL_SHOWN);
 });
 
-test('renders key status pills', () => {
+test('says when the keys cannot be loaded', async () => {
+  server.use(http.get('*/.well-known/jwks.json', () => new HttpResponse(null, { status: 503 })));
   renderIt();
-  expect(screen.getByText('Active')).toBeInTheDocument();
-  expect(screen.getByText('Retired')).toBeInTheDocument();
-});
-
-test('renders JWKS endpoint path', () => {
-  renderIt();
-  expect(screen.getByText('/.well-known/jwks.json')).toBeInTheDocument();
-});
-
-test('renders rotate key button', () => {
-  renderIt();
-  expect(screen.getByRole('button', { name: /Rotate key/i })).toBeInTheDocument();
+  expect(await screen.findByRole('alert')).toHaveTextContent("We couldn't load the signing keys.");
 });

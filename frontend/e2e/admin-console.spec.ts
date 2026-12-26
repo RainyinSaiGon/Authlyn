@@ -34,6 +34,9 @@ test('an admin finds a user and revokes their session, which signs them out', as
   await page.getByRole('button', { name: 'Revoke session' }).click();
   await expect(page.getByText('No active sessions')).toBeVisible();
 
+  await page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'Audit Log' }).click();
+  await expect(page.getByRole('row', { name: /session\.admin_revoked.*Ada Admin.*Maya Tran/ })).toBeVisible();
+
   await mayasPage.reload();
   await expect(mayasPage).toHaveURL(/\/auth\/sign-in$/);
   await mayasContext.close();
@@ -50,7 +53,8 @@ test('an ordinary user is sent away from the admin console', async ({ page, back
 test('the connected admin pages have no WCAG 2.2 A/AA violations in a real browser', async ({ page, backend }) => {
   const admin = backend.addUser('admin@pagoda.dev', PASSWORD, 'Ada Admin', true);
   await signIn(page, admin.email);
-  for (const path of ['/admin', '/admin/users', `/admin/users/${admin.userId}`, '/admin/sessions']) {
+  for (const path of ['/admin', '/admin/users', `/admin/users/${admin.userId}`, '/admin/sessions',
+    '/admin/orgs', '/admin/roles', '/admin/audit', '/admin/jwks']) {
     await page.goto(path);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);

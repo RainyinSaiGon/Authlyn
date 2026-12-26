@@ -1,11 +1,13 @@
 import { authorizedRequest } from '@/features/auth/authorizedRequest';
 import type {
-  AdminPage, AdminSession, AdminStats, AdminUserDetail, AdminUserSummary, PlatformRole,
+  AdminAuditEvent, AdminOrganization, AdminPage, AdminRole, AdminSession, AdminStats, AdminUserDetail,
+  AdminUserSummary, PlatformRole,
 } from '@/shared/types/admin';
 
 export const PAGE_SIZE = 20;
 
 export type UserFilters = { q: string; role: PlatformRole | ''; page: number };
+export type AuditFilters = { q: string; event: string; page: number };
 
 /** Admin console endpoints (api-endpoints.md §6A). All need a token with the `admin` scope. */
 export const adminApi = {
@@ -27,4 +29,17 @@ export const adminApi = {
 
   revokeSession: (id: string) =>
     authorizedRequest<void>(`/api/admin/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+  organizations: (page: number, signal?: AbortSignal) =>
+    authorizedRequest<AdminPage<AdminOrganization>>(`/api/admin/organizations?page=${page}&size=${PAGE_SIZE}`, { signal }),
+
+  roles: (page: number, signal?: AbortSignal) =>
+    authorizedRequest<AdminPage<AdminRole>>(`/api/admin/roles?page=${page}&size=${PAGE_SIZE}`, { signal }),
+
+  auditLog: ({ q, event, page }: AuditFilters, signal?: AbortSignal) => {
+    const params = new URLSearchParams({ page: String(page), size: String(PAGE_SIZE) });
+    if (q) params.set('q', q);
+    if (event) params.set('event', event);
+    return authorizedRequest<AdminPage<AdminAuditEvent>>(`/api/admin/audit-log?${params}`, { signal });
+  },
 };
