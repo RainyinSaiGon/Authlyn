@@ -97,8 +97,8 @@ public class AuthorizationServerConfig {
                         .requestMatchers(AUTHORIZE_PATH, TOKEN_PATH, USER_INFO_PATH)
                         .requestMatchers(DISCOVERY_PATHS))
                 .cors(Customizer.withDefaults())
-                // The permission form carries a one-time state that Spring checks, and other sites can't send the cookie.
-                .csrf(AbstractHttpConfigurer::disable)
+                // CSRF tokens: Spring exempts only the protocol endpoints. The one that uses a cookie is the permission
+                // form, which carries a one-time state, and other sites can't send that cookie (SameSite=Lax).
                 .requestCache(AbstractHttpConfigurer::disable)
                 .addFilterAfter(new BrowserSessionFilter(browserSessions), SecurityContextHolderFilter.class)
                 .oauth2AuthorizationServer(server -> server

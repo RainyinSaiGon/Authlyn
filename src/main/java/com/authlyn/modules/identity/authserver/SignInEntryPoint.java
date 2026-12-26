@@ -20,11 +20,11 @@ class SignInEntryPoint implements AuthenticationEntryPoint {
 
     private static final OAuth2Error LOGIN_REQUIRED = new OAuth2Error("login_required");
 
-    private final String signInPage;
+    private final String frontendUrl;
     private final AuthorizeErrorHandler errorHandler;
 
     SignInEntryPoint(String frontendUrl, AuthorizeErrorHandler errorHandler) {
-        this.signInPage = frontendUrl + "/auth/sign-in?flow=oauth&request=";
+        this.frontendUrl = frontendUrl;
         this.errorHandler = errorHandler;
     }
 
@@ -42,7 +42,7 @@ class SignInEntryPoint implements AuthenticationEntryPoint {
                     new OAuth2AuthorizationCodeRequestAuthenticationException(LOGIN_REQUIRED, authorizeRequest));
             return;
         }
-        response.sendRedirect(signInPage
+        response.sendRedirect(frontendUrl + "/auth/sign-in?flow=oauth&request="
                 + URLEncoder.encode(withoutSignInAgain(request, prompt), StandardCharsets.UTF_8));
     }
 
