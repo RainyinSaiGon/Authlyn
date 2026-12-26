@@ -604,7 +604,7 @@ Revocation is two-step on purpose: the assistant must show the code to the admin
 ### 6.2 Platform Admins and the `admin` Scope
 
 - A platform admin is a user with `users.platform_role = 'admin'`. It is unrelated to being an `admin` member of an organization.
-- Login, social-login exchange and refresh put `"scope": "admin"` in a platform admin's access token. Other users' tokens have no `scope` claim until Phase 2 (section 7.14).
+- Login, social-login exchange and refresh add `admin` to the `scope` of a platform admin's access token.
 - Every path under `/api/admin/**` requires `SCOPE_admin`: `401` without a valid token, `403` without the scope.
 - The role is read each time a token is issued. A newly promoted admin gets the scope at the next refresh or sign-in; a demoted admin keeps it until the current access token expires (15 minutes by default).
 - The first admins come from `AUTHLYN_BOOTSTRAP_ADMIN_EMAILS` (comma-separated): at startup, listed users are promoted if their email is **verified**. Unverified accounts are skipped, because anyone can sign up with an address they do not own. Password sign-ups cannot verify their email yet, so for a local account set the role in SQL (see the local development runbook).
@@ -943,7 +943,7 @@ Validation (`400`), also applied to the result of a `PATCH`:
 - `authorization_code` needs a redirect URI, `refresh_token` needs `authorization_code`, and the `offline_access` scope needs `refresh_token`.
 - `allowedScopes` may include `admin` only when `firstParty` is true and `client_credentials` is not granted, because admin rights belong to a user.
 
-`409` when `clientId` is taken or is `authlyn-web`, which is Authlyn's own frontend.
+`409` when `clientId` is taken or reserved: `authlyn-web` is Authlyn's own frontend, and `authlyn-api` is its API, which would accept that client's ID tokens.
 
 ### 7.13 Platform Role (admin)
 
@@ -951,8 +951,11 @@ Validation (`400`), also applied to the result of a `PATCH`:
 
 ### 7.14 Changes to Existing Endpoints
 
+The first three are **implemented**, except `amr`.
+
 - **Every access token** (sections 2.2, 2.3, 3.3 included) gains `aud`, `scope`, `client_id` and `amr`. First-party logins get `client_id = authlyn-web`, `aud = ["authlyn-api"]`, and the scopes the user is entitled to (`orgs:read orgs:write`, plus `admin` for platform admins, which is already in place: section 6.2).
-- **Every protected `/api/*` endpoint** rejects tokens whose `aud` lacks `authlyn-api` (`401`). `/api/admin/**` requires `SCOPE_admin`. Org endpoints (sections 4, 5) require `SCOPE_orgs:read` for reads and `SCOPE_orgs:write` for writes.
+- **Every protected `/api/*` endpoint** rejects tokens whose `aud` lacks `authlyn-api` (`401`). `/api/admin/**` requires `SCOPE_admin`. Org endpoints (sections 4, 5) require `SCOPE_orgs:read` for reads and `SCOPE_orgs:write` for writes (`403`).
+- **Every other protected endpoint** (`/api/me/**`, `/api/auth/**`, and anything new) accepts only `client_id = authlyn-web` (`403`), so an application a user signs in to can never change their password, profile or sessions. An endpoint opens to other applications only when it gets a scope of its own.
 - **Section 3.2:** social login started from an OAuth flow sets `AUTHLYN_AS` and resumes `/oauth2/authorize` instead of redirecting to `/oauth/callback`.
 - **Section 2.4 (`me`)** adds `platformRole` to the response.
 

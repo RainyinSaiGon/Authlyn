@@ -156,7 +156,7 @@ class OAuthClientControllerIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"acme-web", "authlyn-web"})
+    @ValueSource(strings = {"acme-web", "authlyn-web", "authlyn-api"})
     void testRefusesATakenClientId(String clientId) throws Exception {
         asAdmin(json(post(CLIENTS), webApp(Map.of()))).andExpect(status().isCreated());
         asAdmin(json(post(CLIENTS), webApp(Map.of("clientId", clientId)))).andExpect(status().isConflict());

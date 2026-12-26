@@ -93,14 +93,17 @@ Client → POST /api/public/auth/refresh
   → 200 {accessToken, refreshToken, accessTokenExpiresAt}
 ```
 
-### Two-Layer JWT Validation
+### Three-Layer JWT Validation
 
-Every authenticated request passes through two validators in a `DelegatingOAuth2TokenValidator`:
+Every authenticated request passes through three validators in a `DelegatingOAuth2TokenValidator`:
 
 1. **Standard claims** — `JwtValidators.createDefaultWithIssuer` checks `iss`, `exp`, signature
-2. **Session state** — `JwtSessionStateValidator` reads the `sid` claim and checks `authlyn:session:revoked:{sid}` in Redis
+2. **Audience** — `JwtAudienceValidator` requires `authlyn-api` in `aud`, so a token meant for another service is refused
+3. **Session state** — `JwtSessionStateValidator` reads the `sid` claim and checks `authlyn:session:revoked:{sid}` in Redis
 
-A token that is cryptographically valid but whose session was revoked (logout, password reset, reuse detection) is rejected at layer 2. Revocation takes effect within milliseconds of the triggering action.
+A token that is cryptographically valid but whose session was revoked (logout, password reset, reuse detection) is rejected at layer 3. Revocation takes effect within milliseconds of the triggering action.
+
+`SecurityConfig` then decides what the token may do: `/api/admin/**` needs the `admin` scope, `/api/orgs/**` needs `orgs:read` or `orgs:write`, and everything else, such as `/api/me` and `/api/auth/**`, accepts only tokens issued to Authlyn's own frontend (`client_id` = `authlyn-web`).
 
 ### Logout (Current Session)
 

@@ -31,13 +31,18 @@ import com.authlyn.modules.identity.dto.UpdateOAuthClientRequest;
 import com.authlyn.modules.identity.repository.OAuthClientRepository;
 import com.authlyn.modules.platform.service.AuditLogService;
 import com.authlyn.shared.security.TokenUtil;
+import com.authlyn.shared.security.jwt.JwtTokenService;
 
 /** Registers the applications that can use Authlyn for sign-in. Callers must already be platform admins. */
 @Service
 public class OAuthClientService {
 
-    /** The {@code client_id} of Authlyn's own frontend (oidc-authorization-server.md section 7.1). */
-    private static final String OWN_CLIENT_ID = "authlyn-web";
+    /**
+     * Authlyn's own frontend, and its API: an ID token's audience is the client id, so a client
+     * named like the API would get ID tokens that the API accepts.
+     */
+    private static final Set<String> RESERVED_CLIENT_IDS =
+            Set.of(JwtTokenService.OWN_CLIENT_ID, JwtTokenService.API_AUDIENCE);
 
     private static final String CLIENT_CREDENTIALS = AuthorizationGrantType.CLIENT_CREDENTIALS.getValue();
     private static final String AUTHORIZATION_CODE = AuthorizationGrantType.AUTHORIZATION_CODE.getValue();
@@ -72,7 +77,7 @@ public class OAuthClientService {
     public RegisteredOAuthClientResponse register(UUID actingAdminId, RegisterOAuthClientRequest request) {
         // A service's tokens have its client id as their subject, where a user's have the user id.
         require(!isUuid(request.clientId()), "A client id must not look like a user id");
-        if (request.clientId().equals(OWN_CLIENT_ID) || clients.findByClientId(request.clientId()).isPresent()) {
+        if (RESERVED_CLIENT_IDS.contains(request.clientId()) || clients.findByClientId(request.clientId()).isPresent()) {
             throw clientIdTaken();
         }
         requireValid(request.type(), request.firstParty(), request.grantTypes(), request.allowedScopes(),
