@@ -42,6 +42,21 @@ test('an admin finds a user and revokes their session, which signs them out', as
   await mayasContext.close();
 });
 
+test('an admin turns off two-step sign-in for a user who lost their phone', async ({ page, backend }) => {
+  backend.addUser('admin@pagoda.dev', PASSWORD, 'Ada Admin', true);
+  const maya = backend.addUser('maya@pagoda.dev', PASSWORD, 'Maya Tran');
+  maya.mfa = 'on';
+
+  await signIn(page, 'admin@pagoda.dev');
+  await page.goto(`/admin/users/${maya.userId}`);
+  await page.getByRole('button', { name: 'Turn off two-step sign-in' }).click();
+  await page.getByRole('button', { name: 'Turn off', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Turn off two-step sign-in' })).toBeHidden();
+
+  await page.evaluate(() => localStorage.clear());
+  await signIn(page, 'maya@pagoda.dev');
+});
+
 test('an admin registers an application, saves its secret, disables it and deletes it', async ({ page, backend }) => {
   backend.addUser('admin@pagoda.dev', PASSWORD, 'Ada Admin', true);
   await signIn(page, 'admin@pagoda.dev');

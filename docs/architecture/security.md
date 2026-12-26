@@ -75,7 +75,7 @@ An attacker who intercepts a single refresh token cannot persist access:
 - Turning it on needs the password. Turning it off, or getting new recovery codes, needs a code, so a stolen session alone cannot do either.
 - The user gets an email when it is turned on or off and when a recovery code is used.
 - An account without a password can turn it on without proving again who is there.
-- Resetting the password does not turn it off. A user who lost both phone and recovery codes is locked out; an admin action for that is planned.
+- Resetting the password does not turn it off. A user who lost both phone and recovery codes is locked out until a platform admin turns it off (audited, and the user gets an email). Admins must check who is asking: this step is only as strong as that check. They cannot do it to their own account.
 - Losing or changing the encryption key makes every enrolled app useless. Recovery codes keep working.
 
 ### Email Verification Abuse

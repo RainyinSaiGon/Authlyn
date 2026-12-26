@@ -1,0 +1,9 @@
+An administrator turned off two-step sign-in for your Authlyn account. Signing in no longer asks for a code.
+
+If you asked for this, set it up again with your new phone:
+
+{{frontendUrl}}/account/security
+
+If you didn't, reset your password now and tell your administrator:
+
+{{frontendUrl}}/auth/forgot-password

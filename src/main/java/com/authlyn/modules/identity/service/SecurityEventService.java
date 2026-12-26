@@ -26,7 +26,8 @@ public class SecurityEventService {
             "oauth.refresh_reuse_detected", "oauth.grant_revoked",
             "user.password_changed", "user.password_reset", "user.email_verified",
             "user.profile_updated", "user.platform_admin_granted",
-            "mfa.totp_enrolled", "mfa.totp_removed", "mfa.recovery_code_used", "mfa.recovery_codes_replaced");
+            "mfa.totp_enrolled", "mfa.totp_removed", "mfa.admin_removed",
+            "mfa.recovery_code_used", "mfa.recovery_codes_replaced");
 
     private final SessionJpaRepository sessionRepository;
     private final AuditLogService auditLogService;

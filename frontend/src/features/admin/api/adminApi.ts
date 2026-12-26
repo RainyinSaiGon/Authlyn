@@ -26,6 +26,9 @@ export const adminApi = {
   user: (id: string, signal?: AbortSignal) =>
     authorizedRequest<AdminUserDetail>(`/api/admin/users/${encodeURIComponent(id)}`, { signal }),
 
+  turnOffTwoStepSignIn: (id: string) =>
+    authorizedRequest<void>(`/api/admin/users/${encodeURIComponent(id)}/mfa`, { method: 'DELETE' }),
+
   sessions: (page: number, signal?: AbortSignal) =>
     authorizedRequest<AdminPage<AdminSession>>(`/api/admin/sessions?page=${page}&size=${PAGE_SIZE}`, { signal }),
 

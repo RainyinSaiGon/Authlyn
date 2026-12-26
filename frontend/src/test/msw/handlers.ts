@@ -102,7 +102,7 @@ export const adminUsers: AdminUserSummary[] = [
 ];
 
 export const adminUserDetail: AdminUserDetail = {
-  ...adminUsers[1]!, signInMethods: ['password', 'google'], sessions: [adminSessions[1]!],
+  ...adminUsers[1]!, signInMethods: ['password', 'google'], twoStepSignIn: false, sessions: [adminSessions[1]!],
 };
 
 export const adminStats: AdminStats = {
@@ -196,6 +196,7 @@ export const handlers = [
   http.get('*/api/admin/stats', () => HttpResponse.json(adminStats)),
   http.get('*/api/admin/users', () => HttpResponse.json(adminPage(adminUsers))),
   http.get('*/api/admin/users/:id', () => HttpResponse.json(adminUserDetail)),
+  http.delete('*/api/admin/users/:id/mfa', () => new HttpResponse(null, { status: 204 })),
   http.get('*/api/admin/sessions', () => HttpResponse.json(adminPage(adminSessions))),
   http.get('*/api/admin/organizations', () => HttpResponse.json(adminPage(adminOrganizations))),
   http.get('*/api/admin/roles', () => HttpResponse.json(adminPage(adminRoles))),

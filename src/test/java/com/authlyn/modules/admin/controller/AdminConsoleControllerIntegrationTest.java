@@ -14,6 +14,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers;
@@ -24,11 +25,15 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
 import com.authlyn.modules.identity.domain.PlatformRole;
+import com.authlyn.modules.identity.domain.RecoveryCodeEntity;
 import com.authlyn.modules.identity.domain.SessionEntity;
+import com.authlyn.modules.identity.domain.TotpFactorEntity;
 import com.authlyn.modules.identity.domain.UserEntity;
 import com.authlyn.modules.identity.repository.IdentityJpaRepository;
+import com.authlyn.modules.identity.repository.RecoveryCodeJpaRepository;
 import com.authlyn.modules.identity.repository.RefreshTokenJpaRepository;
 import com.authlyn.modules.identity.repository.SessionJpaRepository;
+import com.authlyn.modules.identity.repository.TotpFactorJpaRepository;
 import com.authlyn.modules.identity.repository.UserJpaRepository;
 import com.authlyn.modules.identity.service.PlatformRoleService;
 import com.authlyn.modules.org.domain.OrgMemberEntity;
@@ -52,7 +57,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -75,6 +83,8 @@ class AdminConsoleControllerIntegrationTest {
     @Autowired private UserJpaRepository users;
     @Autowired private SessionJpaRepository sessions;
     @Autowired private RefreshTokenJpaRepository refreshTokens;
+    @Autowired private TotpFactorJpaRepository totpFactors;
+    @Autowired private RecoveryCodeJpaRepository recoveryCodes;
     @Autowired private IdentityJpaRepository identities;
     @Autowired private OrganizationJpaRepository organizations;
     @Autowired private OrgMemberJpaRepository members;
@@ -84,6 +94,7 @@ class AdminConsoleControllerIntegrationTest {
     @Autowired private PlatformRoleService platformRoleService;
 
     @MockitoBean private RedisSessionStateService redisSessionStateService;
+    @MockitoBean private StringRedisTemplate redisTemplate;
     @MockitoBean private MailService mailService;
     @MockitoBean private LoginAttemptLimiter loginAttemptLimiter;
 
@@ -93,11 +104,14 @@ class AdminConsoleControllerIntegrationTest {
 
     @BeforeEach
     void setUp() {
+        when(redisTemplate.opsForValue()).thenReturn(mock());
         auditLogs.deleteAll();
         memberRoles.deleteAll();
         roles.deleteAll();
         members.deleteAll();
         organizations.deleteAll();
+        recoveryCodes.deleteAll();
+        totpFactors.deleteAll();
         identities.deleteAll();
         refreshTokens.deleteAll();
         sessions.deleteAll();
@@ -282,6 +296,57 @@ class AdminConsoleControllerIntegrationTest {
         assertEquals(Map.of("sessionId", maya.sessionId().toString()), audit.get(0).getDetails());
 
         mockMvc.perform(as(token, delete("/api/admin/sessions/" + UUID.randomUUID()))).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void testTurningOffTwoStepSignInLetsTheUserInAndIsAuditedOnce() throws Exception {
+        String token = adminToken();
+        UUID mayaId = userWithTwoStepSignIn("maya@example.com");
+        String path = "/api/admin/users/" + mayaId;
+        mockMvc.perform(credentials("/api/public/auth/login", "maya@example.com")).andExpect(status().isAccepted());
+        mockMvc.perform(as(token, get(path))).andExpect(jsonPath("$.twoStepSignIn").value(true));
+
+        for (int attempt = 0; attempt < 2; attempt++) {
+            mockMvc.perform(as(token, delete(path + "/mfa"))).andExpect(status().isNoContent());
+        }
+
+        login("maya@example.com");
+        mockMvc.perform(as(token, get(path))).andExpect(jsonPath("$.twoStepSignIn").value(false));
+        assertEquals(0, recoveryCodes.count());
+        List<AuditLogEntity> audit = auditEvents("mfa.admin_removed");
+        assertEquals(1, audit.size());
+        assertEquals(users.findByEmail("admin@example.com").orElseThrow().getId(), audit.get(0).getActorUserId());
+        assertEquals(mayaId, audit.get(0).getTargetUserId());
+        verify(mailService).send(argThat(mail -> mail.templateName().equals("mfa-removed-by-admin")
+                && mail.to().equals("maya@example.com")));
+    }
+
+    @Test
+    void testTurningOffTwoStepSignInIsRefusedForOthersThemselvesAndDeletedUsers() throws Exception {
+        String token = adminToken();
+        UUID adminId = users.findByEmail("admin@example.com").orElseThrow().getId();
+        UUID mayaId = userWithTwoStepSignIn("maya@example.com");
+        signUp("member@example.com");
+        String member = login("member@example.com").accessToken();
+
+        mockMvc.perform(as(member, delete("/api/admin/users/" + mayaId + "/mfa"))).andExpect(status().isForbidden());
+        mockMvc.perform(as(token, delete("/api/admin/users/" + adminId + "/mfa"))).andExpect(status().isConflict());
+        mockMvc.perform(as(token, delete("/api/admin/users/" + UUID.randomUUID() + "/mfa"))).andExpect(status().isNotFound());
+        edit("maya@example.com", user -> user.setDeletedAt(Instant.now()));
+        mockMvc.perform(as(token, delete("/api/admin/users/" + mayaId + "/mfa"))).andExpect(status().isNotFound());
+
+        assertEquals(1, totpFactors.count());
+        assertEquals(0, auditEvents("mfa.admin_removed").size());
+    }
+
+    private UUID userWithTwoStepSignIn(String email) throws Exception {
+        signUp(email);
+        UUID userId = users.findByEmail(email).orElseThrow().getId();
+        TotpFactorEntity factor = new TotpFactorEntity(userId, "unreadable");
+        factor.confirm(1);
+        totpFactors.save(factor);
+        recoveryCodes.save(new RecoveryCodeEntity(userId, "hash-" + userId));
+        return userId;
     }
 
     @Test

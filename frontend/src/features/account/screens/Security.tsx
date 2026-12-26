@@ -22,6 +22,7 @@ const EVENT_LABELS: Record<string, string> = {
   'user.platform_admin_granted': 'Made a platform admin',
   'mfa.totp_enrolled': 'Two-step sign-in turned on',
   'mfa.totp_removed': 'Two-step sign-in turned off',
+  'mfa.admin_removed': 'Two-step sign-in turned off by an admin',
   'mfa.recovery_code_used': 'Recovery code used',
   'mfa.recovery_codes_replaced': 'New recovery codes made',
 };
