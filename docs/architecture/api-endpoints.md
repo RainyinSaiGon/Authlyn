@@ -509,7 +509,7 @@ Revocation is two-step on purpose: the assistant must show the code to the admin
 
 ## 6A. Admin Console Endpoints
 
-All are `bearer-admin`, mapped to `AdminConsoleController`. Deleted users are left out of the user and session lists and counts; sign-in counts include them. An **active session** is neither revoked nor expired. A **sign-in** is a session being started, so signing up counts as one.
+All are `bearer-admin`, mapped to `AdminConsoleController` (6A.1-6A.5) and `AdminDirectoryController` (6A.6-6A.8). Deleted users are left out of the user and session lists and counts; sign-in counts include them. An **active session** is neither revoked nor expired. A **sign-in** is a session being started, so signing up counts as one.
 
 Paged endpoints take `page` (from 0, default 0) and `size` (1-100, default 20) and return:
 
@@ -580,6 +580,56 @@ Out-of-range parameters return `400`.
 - **Method/Path:** `DELETE /api/admin/sessions/{sessionId}`
 - Revokes the session and its refresh tokens; its access tokens stop working at once. Writes a `session.admin_revoked` row to `audit_logs`.
 - `204`, also when the session was already revoked (no second audit row). `404` when it does not exist.
+
+### 6A.6 List Organizations
+
+- **Method/Path:** `GET /api/admin/organizations?page=&size=`, sorted by name
+
+```json
+{ "id": "uuid", "name": "Acme", "slug": "acme", "createdAt": "2026-12-01T00:00:00Z", "members": 11, "roles": 2 }
+```
+
+### 6A.7 List Organization Roles
+
+- **Method/Path:** `GET /api/admin/roles?page=&size=`, sorted by organization name, then role name
+- Read-only. Roles are created and assigned by each organization's admins (section 5). `assignments` counts the members who hold the role. Permissions are not returned because nothing writes `role_permissions` yet.
+
+```json
+{
+  "id": "uuid", "key": "billing-admin", "name": "Billing Administrator", "description": null, "systemRole": false,
+  "organization": { "id": "uuid", "name": "Acme" }, "assignments": 3, "createdAt": "2026-12-01T00:00:00Z"
+}
+```
+
+### 6A.8 Audit Log
+
+- **Method/Path:** `GET /api/admin/audit-log?event=&q=&page=&size=`, newest first
+- `event` is an exact event type. `q` matches part of the email or display name of the actor or the target (case-insensitive).
+
+```json
+{
+  "id": "uuid", "eventType": "role.assigned",
+  "actor": { "id": "uuid", "email": "admin@example.com", "displayName": null },
+  "target": { "id": "uuid", "email": "user@example.com", "displayName": null },
+  "organization": { "id": "uuid", "name": "Acme" },
+  "details": { "role": "billing-admin" },
+  "createdAt": "2026-12-26T04:00:00Z"
+}
+```
+
+`actor`, `target` and `organization` are `null` when they do not apply. Deleted users and organizations still appear here.
+
+| Event type | Written when | `details` |
+| --- | --- | --- |
+| `session.admin_revoked` | an admin revokes a session | `sessionId` |
+| `session.refresh_reuse_detected` | a used refresh token is replayed, which revokes the session; once per token | `sessionId` |
+| `user.password_reset` | a user sets a new password from a reset link | |
+| `user.platform_admin_granted` | startup promotes a bootstrap admin (no actor) | |
+| `organization.created` | | `slug` |
+| `organization.member_added` | | |
+| `role.created`, `role.assigned`, `role.revoked` | | `role` (its key) |
+
+Each row is written in the same transaction as the action. Sign-ins are not audited here; see sessions. CSV export and date filters (UC-46) are not built yet.
 
 ---
 

@@ -20,6 +20,9 @@ public class AuditLogEntity {
     @Id
     private UUID id;
 
+    @Column(name = "org_id", updatable = false)
+    private UUID orgId;
+
     @Column(name = "actor_user_id", updatable = false)
     private UUID actorUserId;
 
@@ -39,8 +42,9 @@ public class AuditLogEntity {
     protected AuditLogEntity() {
     }
 
-    public AuditLogEntity(UUID actorUserId, UUID targetUserId, String eventType, Map<String, String> details) {
+    public AuditLogEntity(UUID orgId, UUID actorUserId, UUID targetUserId, String eventType, Map<String, String> details) {
         this.id = UUID.randomUUID();
+        this.orgId = orgId;
         this.actorUserId = actorUserId;
         this.targetUserId = targetUserId;
         this.eventType = eventType;
@@ -49,6 +53,7 @@ public class AuditLogEntity {
     }
 
     public UUID getId() { return id; }
+    public UUID getOrgId() { return orgId; }
     public UUID getActorUserId() { return actorUserId; }
     public UUID getTargetUserId() { return targetUserId; }
     public String getEventType() { return eventType; }

@@ -1,88 +1,57 @@
+import { useState } from 'react';
 import { AdminShell } from '@/components/layout/AdminShell';
 import { Button } from '@/components/ui/Button';
+import { fetchJwks, jwksUrl } from '@/features/admin/api/jwksApi';
+import { LoadError } from '@/features/admin/components/LoadError';
+import { useAdminResource } from '@/features/admin/hooks/useAdminResource';
 
-const KEYS = [
-  {
-    kid: 'authlyn-01',
-    alg: 'RS256',
-    use: 'sig',
-    kty: 'RSA',
-    exp: '2024-12-31',
-    daysLeft: 80,
-    active: true,
-    n: 'pj…QVz (2048-bit)',
-  },
-  {
-    kid: 'authlyn-00',
-    alg: 'RS256',
-    use: 'sig',
-    kty: 'RSA',
-    exp: '2024-09-01',
-    daysLeft: 0,
-    active: false,
-    n: 'mK…8Yw (2048-bit)',
-  },
-];
-
-const JWKS_PREVIEW = `{
-  "keys": [
-    {
-      "kty": "RSA",
-      "kid": "authlyn-01",
-      "use": "sig",
-      "alg": "RS256",
-      "n": "pjQV…truncated",
-      "e": "AQAB"
-    }
-  ]
-}`;
+/** Key size in bits: the modulus is base64url, so every 4 characters hold 3 bytes. */
+const keyBits = (modulus: string) => Math.floor((modulus.length * 3) / 4) * 8;
 
 export function JWKS() {
+  const { data, error, loading, reload } = useAdminResource(fetchJwks);
+  const [copyResult, setCopyResult] = useState('');
+  const url = jwksUrl();
+
+  const copyUrl = async () => {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopyResult('Copied');
+    } catch {
+      setCopyResult("Couldn't copy. Select the address instead.");
+    }
+  };
+
   return (
-    <AdminShell
-      active="jwks"
-      sampleData
-      crumbs={['Admin console', 'JWKS']}
-      title="JWKS"
-      actions={<Button size="sm" icon="refresh">Rotate key</Button>}
-    >
-      <div className="grid grid-cols-2 gap-[14px] mb-[22px]">
-        {KEYS.map((k) => (
-          <div key={k.kid} className="glass p-[20px] flex flex-col gap-[12px]">
-            <div className="flex items-center justify-between">
-              <div>
-                <div className="font-mono text-[13px] font-medium">{k.kid}</div>
-                <div className="text-fg-3 text-[12px] mt-[2px] font-mono">{k.alg} · {k.use} · {k.kty}</div>
-              </div>
-              <span className={`pill ${k.active ? 'ok' : 'err'}`}>{k.active ? 'Active' : 'Retired'}</span>
+    <AdminShell active="jwks" crumbs={['Admin console', 'JWKS']} title="JWKS">
+      <p className="mt-0 mb-[18px] text-fg-3 text-[13px]">
+        The public keys other services use to check that a token was signed by Authlyn.
+      </p>
+      {error !== undefined && <LoadError error={error} what="the signing keys" onRetry={reload} />}
+      <div aria-busy={loading}>
+        {!data && loading && <p className="text-fg-3 text-[13px]">Loading…</p>}
+        {data && (
+          <>
+            <div className="grid grid-cols-2 gap-[14px] mb-[22px]">
+              {data.keys.map((k) => (
+                <section key={k.kid} className="glass p-[20px]">
+                  <h2 className="m-0 font-mono text-[13px] font-medium break-all">{k.kid}</h2>
+                  <div className="text-fg-3 text-[12px] mt-[4px] font-mono">
+                    {k.alg} · {k.use} · {k.kty} {keyBits(k.n)}-bit
+                  </div>
+                </section>
+              ))}
             </div>
-
-            {k.active && (
-              <div>
-                <div className="flex items-center justify-between mb-[6px]">
-                  <div className="cap">EXPIRY</div>
-                  <div className="font-mono text-[11.5px] text-fg-3">{k.exp} · {k.daysLeft}d left</div>
-                </div>
-                <div className="h-[4px] rounded-full bg-white/[0.06] overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-mint"
-                    style={{ width: `${Math.min((k.daysLeft / 365) * 100, 100)}%` }}
-                  />
-                </div>
+            <section className="glass p-[22px]">
+              <div className="flex items-center gap-3 mb-[14px]">
+                <h2 className="m-0 mr-auto text-[14px] font-mono font-medium break-all">{url}</h2>
+                <span role="status" className="text-fg-3 text-[12.5px]">{copyResult}</span>
+                <Button variant="ghost" size="sm" onClick={copyUrl}>Copy URL</Button>
               </div>
-            )}
-
-            <div className="font-mono text-fg-3 text-[11.5px]">n: {k.n}</div>
-          </div>
-        ))}
-      </div>
-
-      <div className="glass p-[22px]">
-        <div className="flex items-center justify-between mb-[14px]">
-          <h2 className="m-0 text-[15px] font-semibold">/.well-known/jwks.json</h2>
-          <Button variant="ghost" size="sm" icon="download">Copy URL</Button>
-        </div>
-        <pre className="codeblock text-[11.5px] whitespace-pre leading-[1.65]">{JWKS_PREVIEW}</pre>
+              <pre className="codeblock text-[11.5px] whitespace-pre-wrap break-all leading-[1.65]">{JSON.stringify(data, null, 2)}</pre>
+            </section>
+          </>
+        )}
       </div>
     </AdminShell>
   );

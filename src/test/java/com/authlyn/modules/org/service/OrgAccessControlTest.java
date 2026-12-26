@@ -18,6 +18,7 @@ import com.authlyn.modules.org.repository.OrgMemberRoleJpaRepository;
 import com.authlyn.modules.org.repository.OrganizationJpaRepository;
 import com.authlyn.modules.org.repository.RoleJpaRepository;
 
+import com.authlyn.modules.platform.service.AuditLogService;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
@@ -47,8 +48,8 @@ class OrgAccessControlTest {
         memberRepo = mock(OrgMemberJpaRepository.class);
         roleRepo = mock(RoleJpaRepository.class);
         memberRoleRepo = mock(OrgMemberRoleJpaRepository.class);
-        orgService = new OrgService(orgRepo, memberRepo);
-        roleService = new RoleService(roleRepo, memberRepo, memberRoleRepo);
+        orgService = new OrgService(orgRepo, memberRepo, mock(AuditLogService.class));
+        roleService = new RoleService(roleRepo, memberRepo, memberRoleRepo, mock(AuditLogService.class));
 
         when(orgRepo.findById(orgA)).thenReturn(Optional.of(org(orgA)));
         when(memberRepo.findByOrgIdAndUserId(orgA, adminOfA)).thenReturn(Optional.of(member(orgA, adminOfA, "admin")));

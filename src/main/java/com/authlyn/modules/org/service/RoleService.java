@@ -2,6 +2,7 @@ package com.authlyn.modules.org.service;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
@@ -9,6 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.authlyn.modules.org.domain.OrgMemberEntity;
 import com.authlyn.modules.org.domain.OrgMemberRoleEntity;
 import com.authlyn.modules.org.domain.OrgMemberRoleId;
 import com.authlyn.modules.org.domain.RoleEntity;
@@ -18,6 +20,7 @@ import com.authlyn.modules.org.dto.RoleResponse;
 import com.authlyn.modules.org.repository.OrgMemberJpaRepository;
 import com.authlyn.modules.org.repository.OrgMemberRoleJpaRepository;
 import com.authlyn.modules.org.repository.RoleJpaRepository;
+import com.authlyn.modules.platform.service.AuditLogService;
 
 @Service
 @Transactional
@@ -26,11 +29,14 @@ public class RoleService {
     private final RoleJpaRepository roleRepo;
     private final OrgMemberJpaRepository memberRepo;
     private final OrgMemberRoleJpaRepository memberRoleRepo;
+    private final AuditLogService auditLogService;
 
-    public RoleService(RoleJpaRepository roleRepo, OrgMemberJpaRepository memberRepo, OrgMemberRoleJpaRepository memberRoleRepo) {
+    public RoleService(RoleJpaRepository roleRepo, OrgMemberJpaRepository memberRepo, OrgMemberRoleJpaRepository memberRoleRepo,
+                       AuditLogService auditLogService) {
         this.roleRepo = roleRepo;
         this.memberRepo = memberRepo;
         this.memberRoleRepo = memberRoleRepo;
+        this.auditLogService = auditLogService;
     }
 
     public RoleResponse createRole(UUID orgId, CreateRoleRequest request, UUID requestingUserId) {
@@ -51,6 +57,8 @@ public class RoleService {
         role.setSystemRole(false);
         role.setCreatedAt(Instant.now());
         roleRepo.save(role);
+        auditLogService.recordInOrganization(orgId, requestingUserId, null, "role.created",
+                Map.of("role", role.getKey()));
 
         return toRoleResponse(role);
     }
@@ -70,7 +78,7 @@ public class RoleService {
                 .filter(m -> "admin".equals(m.getStatus()))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "Not an admin of this organization"));
 
-        memberRepo.findById(memberId)
+        OrgMemberEntity member = memberRepo.findById(memberId)
                 .filter(m -> orgId.equals(m.getOrgId()))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Member not found in this organization"));
 
@@ -87,6 +95,8 @@ public class RoleService {
         assignment.setId(compositeId);
         assignment.setGrantedAt(Instant.now());
         memberRoleRepo.save(assignment);
+        auditLogService.recordInOrganization(orgId, requestingUserId, member.getUserId(), "role.assigned",
+                Map.of("role", role.getKey()));
     }
 
     public void revokeRole(UUID orgId, UUID memberId, UUID roleId, UUID requestingUserId) {
@@ -96,15 +106,18 @@ public class RoleService {
 
         // Both ids come from the URL: confirm they belong to this org, or an admin of one org
         // could strip roles from members of any other org.
-        memberRepo.findById(memberId)
+        OrgMemberEntity member = memberRepo.findById(memberId)
                 .filter(m -> orgId.equals(m.getOrgId()))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Member not found in this organization"));
 
-        roleRepo.findById(roleId)
+        RoleEntity role = roleRepo.findById(roleId)
                 .filter(r -> orgId.equals(r.getOrgId()))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Role not found in this organization"));
 
-        memberRoleRepo.deleteByIdOrgMemberIdAndIdRoleId(memberId, roleId);
+        if (memberRoleRepo.deleteByIdOrgMemberIdAndIdRoleId(memberId, roleId) > 0) {
+            auditLogService.recordInOrganization(orgId, requestingUserId, member.getUserId(), "role.revoked",
+                    Map.of("role", role.getKey()));
+        }
     }
 
     private RoleResponse toRoleResponse(RoleEntity role) {

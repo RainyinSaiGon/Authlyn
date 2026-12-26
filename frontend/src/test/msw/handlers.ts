@@ -1,5 +1,7 @@
 import { http, HttpResponse } from 'msw';
-import type { AdminPage, AdminSession, AdminStats, AdminUserDetail, AdminUserSummary } from '@/shared/types/admin';
+import type {
+  AdminAuditEvent, AdminOrganization, AdminPage, AdminRole, AdminSession, AdminStats, AdminUserDetail, AdminUserSummary, JwkSet,
+} from '@/shared/types/admin';
 import type { CurrentUser, LoginResponse, RefreshResponse, SignupResponse } from '@/shared/types/auth';
 
 /** Fake backend for tests: happy paths for every identity and admin console endpoint. Override per test with `server.use`. */
@@ -70,6 +72,34 @@ export const adminStats: AdminStats = {
   ],
 };
 
+export const adminOrganizations: AdminOrganization[] = [
+  { id: 'org-1', name: 'Pagoda', slug: 'pagoda-prod', createdAt: '2026-12-01T00:00:00Z', members: 1204, roles: 1 },
+];
+
+export const adminRoles: AdminRole[] = [
+  {
+    id: 'role-1', key: 'billing-admin', name: 'Billing Administrator', description: 'Manages invoices', systemRole: false,
+    organization: { id: 'org-1', name: 'Pagoda' }, assignments: 3, createdAt: '2026-12-02T00:00:00Z',
+  },
+];
+
+export const adminAuditEvents: AdminAuditEvent[] = [
+  {
+    id: 'event-2', eventType: 'role.assigned', actor: { id: 'user-1', email: 'maya.tran@pagoda.dev', displayName: 'Maya Tran' },
+    target: { id: 'user-2', email: 'jon@pagoda.dev', displayName: null }, organization: { id: 'org-1', name: 'Pagoda' },
+    details: { role: 'billing-admin' }, createdAt: '2026-12-26T04:00:00Z',
+  },
+  {
+    id: 'event-1', eventType: 'user.platform_admin_granted', actor: null,
+    target: { id: 'user-1', email: 'maya.tran@pagoda.dev', displayName: 'Maya Tran' }, organization: null,
+    details: {}, createdAt: '2026-12-25T04:00:00Z',
+  },
+];
+
+export const jwkSet: JwkSet = {
+  keys: [{ kty: 'RSA', kid: 'authlyn-key-1', use: 'sig', alg: 'RS256', n: 'x'.repeat(342), e: 'AQAB' }],
+};
+
 export const adminPage = <T>(items: T[], over: Partial<AdminPage<T>> = {}): AdminPage<T> => ({
   items, page: 0, size: 20, totalItems: items.length, totalPages: items.length ? 1 : 0, ...over,
 });
@@ -88,5 +118,9 @@ export const handlers = [
   http.get('*/api/admin/users', () => HttpResponse.json(adminPage(adminUsers))),
   http.get('*/api/admin/users/:id', () => HttpResponse.json(adminUserDetail)),
   http.get('*/api/admin/sessions', () => HttpResponse.json(adminPage(adminSessions))),
+  http.get('*/api/admin/organizations', () => HttpResponse.json(adminPage(adminOrganizations))),
+  http.get('*/api/admin/roles', () => HttpResponse.json(adminPage(adminRoles))),
+  http.get('*/api/admin/audit-log', () => HttpResponse.json(adminPage(adminAuditEvents))),
+  http.get('*/.well-known/jwks.json', () => HttpResponse.json(jwkSet)),
   http.delete('*/api/admin/sessions/:id', () => new HttpResponse(null, { status: 204 })),
 ];

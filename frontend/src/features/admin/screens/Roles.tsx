@@ -1,103 +1,59 @@
-import { SelectList } from '@/components/ui/SelectList';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { AdminShell } from '@/components/layout/AdminShell';
-import { Button } from '@/components/ui/Button';
-import { Avatar } from '@/components/ui/Avatar';
-import { Icon } from '@/components/ui/Icon';
-
-interface Role { n: string; d: string; c: number }
-
-const ROLES: Role[] = [
-  { n: 'Owner',   d: 'Full control over the tenant',   c: 3    },
-  { n: 'Admin',   d: 'Manage users and apps',           c: 8    },
-  { n: 'Member',  d: 'Access their own account',        c: 1214 },
-  { n: 'Guest',   d: 'Read-only, scoped to one org',    c: 22   },
-  { n: 'Auditor', d: 'Read audit log and sessions',     c: 0    },
-];
-
-const PERM_GROUPS = [
-  { g: 'identity', perms: ['identity:read', 'identity:write', 'identity:delete', 'identity:impersonate'] },
-  { g: 'rbac',     perms: ['rbac:read', 'rbac:write', 'rbac:assign'] },
-  { g: 'billing',  perms: ['billing:read', 'billing:write'] },
-  { g: 'audit',    perms: ['audit:read', 'audit:export'] },
-];
-
-const OWNER_MEMBERS = ['Maya Tran', 'Thi Nguyen', 'Ravi Shah'];
+import { adminApi } from '@/features/admin/api/adminApi';
+import { AdminList } from '@/features/admin/components/AdminList';
+import { formatCount, formatDateTime } from '@/features/admin/format';
+import { useAdminResource } from '@/features/admin/hooks/useAdminResource';
 
 export function Roles() {
-  const [activeIdx, setActiveIdx] = useState(0);
-  const active = ROLES[activeIdx];
+  const [page, setPage] = useState(0);
+  const load = useCallback((signal: AbortSignal) => adminApi.roles(page, signal), [page]);
+  const roles = useAdminResource(load);
 
   return (
-    <AdminShell
-      active="roles"
-      sampleData
-      crumbs={['Admin console', 'Roles & permissions']}
-      title="Roles & permissions"
-      actions={<Button size="sm" icon="plus">New role</Button>}
-    >
-      <div className="grid grid-cols-[1fr_1.4fr] gap-[14px]">
-        <div className="glass overflow-hidden">
-          <SelectList
-            label="Roles"
-            items={ROLES}
-            selectedIndex={activeIdx}
-            onSelect={setActiveIdx}
-            getKey={(r) => r.n}
-            itemClassName="flex items-center px-[18px] py-[16px] gap-3"
-            renderItem={(r) => (
-              <>
-                <span className="flex-1">
-                  <span className="block font-medium text-[14px]">{r.n}</span>
-                  <span className="block text-fg-3 text-[12px] mt-[2px]">{r.d}</span>
-                </span>
-                <span className="font-mono text-fg-3 text-[12px]">{r.c}</span>
-                <Icon name="chevR" size={14} className="text-fg-3" />
-              </>
-            )}
-          />
-        </div>
-
-        <div className="glass p-[24px] flex flex-col gap-[18px]">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="eye m-0">ROLE</p>
-              <h2 className="m-0 mt-[6px] text-[22px] font-medium">{active.n}</h2>
-              <div className="font-mono text-fg-3 text-[12px] mt-1">
-                rol_01HZW · {active.c} members
-              </div>
-            </div>
-            <Button variant="ghost" size="sm" icon="edit">Edit</Button>
+    <AdminShell active="roles" crumbs={['Admin console', 'Roles']} title="Roles">
+      <p role="status" className="mt-0 mb-[18px] text-fg-3 text-[13px]">
+        {roles.data && formatCount(roles.data.totalItems, 'role')}
+      </p>
+      <AdminList
+        what="roles"
+        resource={roles}
+        page={page}
+        onPage={setPage}
+        empty={{ title: 'No roles yet', body: "Roles appear here once an organization's admin creates one." }}
+      >
+        {(items) => (
+          <div className="glass overflow-x-auto">
+            <table className="tbl">
+              <thead>
+                <tr>
+                  <th>Role</th>
+                  <th>Organization</th>
+                  <th>Assigned to</th>
+                  <th>Created</th>
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((r) => (
+                  <tr key={r.id}>
+                    <td>
+                      <div className="font-medium flex items-center gap-2">
+                        {r.name}
+                        {r.systemRole && <span className="pill">Built in</span>}
+                      </div>
+                      <div className="text-fg-3 text-[12px] font-mono mt-[2px]">{r.key}</div>
+                      {r.description && <div className="text-fg-3 text-[12px] mt-[2px]">{r.description}</div>}
+                    </td>
+                    <td className="text-[13px]">{r.organization.name}</td>
+                    <td className="text-fg-2 text-[13px]">{formatCount(r.assignments, 'member')}</td>
+                    <td className="font-mono text-fg-3 text-[12px]">{formatDateTime(r.createdAt)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-
-          <div>
-            <div className="cap mb-[10px]">PERMISSIONS</div>
-            <div className="flex flex-col gap-px border border-border rounded-[12px] overflow-hidden">
-              {PERM_GROUPS.map((gr) => (
-                <div key={gr.g} className="px-[14px] py-[12px] bg-black/20">
-                  <div className="cap mb-2">{gr.g}</div>
-                  <div className="flex flex-wrap gap-[6px]">
-                    {gr.perms.map((p) => (
-                      <span key={p} className="pill ok font-mono text-[11px]">{p}</span>
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div>
-            <div className="cap mb-[10px]">MEMBERS</div>
-            <div className="flex items-center">
-              {OWNER_MEMBERS.map((n, i) => (
-                <div key={n} className={i > 0 ? '-ml-2' : ''}>
-                  <Avatar name={n} />
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </div>
+        )}
+      </AdminList>
     </AdminShell>
   );
 }

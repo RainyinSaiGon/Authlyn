@@ -2,6 +2,7 @@ package com.authlyn.modules.org.service;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -18,6 +19,7 @@ import com.authlyn.modules.org.dto.OrgMemberResponse;
 import com.authlyn.modules.org.dto.OrgResponse;
 import com.authlyn.modules.org.repository.OrgMemberJpaRepository;
 import com.authlyn.modules.org.repository.OrganizationJpaRepository;
+import com.authlyn.modules.platform.service.AuditLogService;
 
 @Service
 @Transactional
@@ -28,10 +30,13 @@ public class OrgService {
 
     private final OrganizationJpaRepository orgRepo;
     private final OrgMemberJpaRepository memberRepo;
+    private final AuditLogService auditLogService;
 
-    public OrgService(OrganizationJpaRepository orgRepo, OrgMemberJpaRepository memberRepo) {
+    public OrgService(OrganizationJpaRepository orgRepo, OrgMemberJpaRepository memberRepo,
+                      AuditLogService auditLogService) {
         this.orgRepo = orgRepo;
         this.memberRepo = memberRepo;
+        this.auditLogService = auditLogService;
     }
 
     public OrgResponse createOrg(CreateOrgRequest request, UUID creatorUserId) {
@@ -56,6 +61,9 @@ public class OrgService {
         creator.setStatus("admin");
         creator.setCreatedAt(now);
         memberRepo.save(creator);
+
+        auditLogService.recordInOrganization(org.getId(), creatorUserId, null, "organization.created",
+                Map.of("slug", org.getSlug()));
 
         return toOrgResponse(org);
     }
@@ -115,6 +123,8 @@ public class OrgService {
         member.setStatus("active");
         member.setCreatedAt(Instant.now());
         memberRepo.save(member);
+        auditLogService.recordInOrganization(orgId, requestingUserId, request.userId(),
+                "organization.member_added", Map.of());
 
         return toMemberResponse(member);
     }

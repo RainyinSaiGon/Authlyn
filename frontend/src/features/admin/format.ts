@@ -20,6 +20,10 @@ export const formatDateTime = (iso: string) => DATE_TIME.format(new Date(iso));
 /** A `YYYY-MM-DD` UTC day as "26 Dec". */
 export const formatUtcDay = (date: string) => UTC_DAY.format(new Date(`${date}T00:00:00Z`));
 
+/** "1 role", "1,204 roles". */
+export const formatCount = (count: number, singular: string, plural = `${singular}s`) =>
+  `${count.toLocaleString('en')} ${count === 1 ? singular : plural}`;
+
 /** The name to show for a user. Social accounts can have neither a name nor an email. */
 export function userLabel(user: { displayName: string | null; email: string }): string {
   return user.displayName || user.email || 'No name or email';

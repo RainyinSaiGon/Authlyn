@@ -23,6 +23,7 @@ import com.authlyn.modules.identity.repository.PasswordResetTokenJpaRepository;
 import com.authlyn.modules.identity.repository.RefreshTokenJpaRepository;
 import com.authlyn.modules.identity.repository.SessionJpaRepository;
 import com.authlyn.modules.identity.repository.UserJpaRepository;
+import com.authlyn.modules.platform.service.AuditLogService;
 import com.authlyn.shared.mail.MailMessage;
 import com.authlyn.shared.mail.MailService;
 import com.authlyn.shared.security.TokenUtil;
@@ -42,6 +43,7 @@ public class PasswordResetService {
     private final MailService mailService;
     private final RedisSessionStateService redisSessionStateService;
     private final AuthlynJwtProperties properties;
+    private final AuditLogService auditLogService;
 
     public PasswordResetService(UserJpaRepository userRepository,
                                 PasswordResetTokenJpaRepository passwordResetTokenRepository,
@@ -50,7 +52,8 @@ public class PasswordResetService {
                                 PasswordEncoder passwordEncoder,
                                 MailService mailService,
                                 RedisSessionStateService redisSessionStateService,
-                                AuthlynJwtProperties properties) {
+                                AuthlynJwtProperties properties,
+                                AuditLogService auditLogService) {
         this.userRepository = userRepository;
         this.passwordResetTokenRepository = passwordResetTokenRepository;
         this.sessionRepository = sessionRepository;
@@ -59,6 +62,7 @@ public class PasswordResetService {
         this.mailService = mailService;
         this.redisSessionStateService = redisSessionStateService;
         this.properties = properties;
+        this.auditLogService = auditLogService;
     }
 
     @Transactional
@@ -136,5 +140,6 @@ public class PasswordResetService {
 
         sessionRepository.revokeAllByUserId(user.getId(), now, "password_reset");
         refreshTokenRepository.revokeAllByUserId(user.getId(), now, "password_reset");
+        auditLogService.record(user.getId(), user.getId(), "user.password_reset", Map.of());
     }
 }

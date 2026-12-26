@@ -22,6 +22,7 @@ import com.authlyn.modules.identity.repository.PasswordResetTokenJpaRepository;
 import com.authlyn.modules.identity.repository.RefreshTokenJpaRepository;
 import com.authlyn.modules.identity.repository.SessionJpaRepository;
 import com.authlyn.modules.identity.repository.UserJpaRepository;
+import com.authlyn.modules.platform.service.AuditLogService;
 import com.authlyn.shared.mail.MailMessage;
 import com.authlyn.shared.mail.MailService;
 import com.authlyn.shared.security.TokenUtil;
@@ -73,7 +74,8 @@ class PasswordResetServiceTest {
                 new BCryptPasswordEncoder(4),
                 mailService,
                 redisSessionStateService,
-                new AuthlynJwtProperties());
+                new AuthlynJwtProperties(),
+                mock(AuditLogService.class));
     }
 
     @Test

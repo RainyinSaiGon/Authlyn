@@ -1,85 +1,125 @@
+import { useCallback, type FormEvent } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { AdminShell } from '@/components/layout/AdminShell';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
+import { adminApi } from '@/features/admin/api/adminApi';
+import { AdminList } from '@/features/admin/components/AdminList';
+import { formatCount, formatDateTime, userLabel } from '@/features/admin/format';
+import { useAdminResource } from '@/features/admin/hooks/useAdminResource';
+import type { AdminAuditEvent } from '@/shared/types/admin';
 
-type AuditTone = 'ok' | 'warn' | 'err';
-
-interface AuditEvent {
-  type: string;
-  act: string;
-  actor: string;
-  ip: string;
-  ts: string;
-  tone: AuditTone;
-}
-
-const EVENTS: AuditEvent[] = [
-  { type: 'user.suspended',     act: 'Darius Owens suspended',        actor: 'Maya Tran', ip: '104.28.14.1',  ts: '2 min ago',  tone: 'err'  },
-  { type: 'role.assigned',      act: 'Owner assigned to Thi Nguyen',  actor: 'Maya Tran', ip: '104.28.14.1',  ts: '4 min ago',  tone: 'warn' },
-  { type: 'passkey.registered', act: 'Passkey registered',            actor: 'Alex Kim',  ip: '172.16.0.8',   ts: '18 min ago', tone: 'ok'   },
-  { type: 'apikey.created',     act: 'API key ak_live_m2… created',   actor: 'Maya Tran', ip: '104.28.14.1',  ts: '1h ago',     tone: 'ok'   },
-  { type: 'sso.configured',     act: 'SSO provider Pagoda HR added',  actor: 'System',    ip: '—',            ts: '3h ago',     tone: 'ok'   },
-  { type: 'login.blocked',      act: 'Impossible travel detected',    actor: 'Jon Park',  ip: '195.24.201.8', ts: '5h ago',     tone: 'err'  },
-  { type: 'app.created',        act: 'App Pagoda iOS registered',     actor: 'Ravi Shah', ip: '104.18.25.1',  ts: '7h ago',     tone: 'ok'   },
-  { type: 'mfa.disabled',       act: 'TOTP MFA removed',              actor: 'Jon Park',  ip: '10.0.0.22',    ts: '12h ago',    tone: 'warn' },
+/** Every event type the backend records (api-endpoints.md §6A.8). */
+const EVENT_TYPES = [
+  'organization.created', 'organization.member_added',
+  'role.assigned', 'role.created', 'role.revoked',
+  'session.admin_revoked', 'session.refresh_reuse_detected',
+  'user.password_reset', 'user.platform_admin_granted',
 ];
 
-const TONE_BG: Record<AuditTone, string> = {
-  ok:   'bg-mint',
-  warn: 'bg-warning',
-  err:  'bg-danger',
-};
-
 export function AuditLog() {
+  // The filters live in the URL, so Back from a user's page returns to the same results.
+  const [params, setParams] = useSearchParams();
+  const q = params.get('q') ?? '';
+  const event = params.get('event') ?? '';
+  const page = Math.max(0, Number.parseInt(params.get('page') ?? '0', 10) || 0);
+
+  const load = useCallback((signal: AbortSignal) => adminApi.auditLog({ q, event, page }, signal), [q, event, page]);
+  const events = useAdminResource(load);
+
+  const show = (next: { q?: string; event?: string; page?: number }) => {
+    const shown = new URLSearchParams();
+    for (const [key, value] of Object.entries({ q, event, page: 0, ...next })) {
+      if (value) shown.set(key, String(value));
+    }
+    setParams(shown);
+  };
+
+  const onSearch = (submit: FormEvent<HTMLFormElement>) => {
+    submit.preventDefault();
+    show({ q: String(new FormData(submit.currentTarget).get('q') ?? '').trim() });
+  };
+
   return (
-    <AdminShell
-      active="audit"
-      sampleData
-      crumbs={['Admin console', 'Audit Log']}
-      title="Audit Log"
-      actions={<Button size="sm" icon="download">Export CSV</Button>}
-    >
+    <AdminShell active="audit" crumbs={['Admin console', 'Audit Log']} title="Audit Log">
       <div className="flex items-center gap-[10px] mb-[18px]">
-        <div className="glass xs p-[8px_12px] flex items-center gap-2 flex-1 max-w-[360px]">
-          <Icon name="search" size={14} className="text-fg-3 shrink-0" />
-          <input
-            className="bg-transparent border-0 outline-none text-fg-1 w-full text-[13px] font-sans"
-            placeholder="Filter events, actors, IPs…"
-          />
-        </div>
-        <Button variant="ghost" size="sm" icon="filter">Event type</Button>
-        <Button variant="ghost" size="sm" icon="filter">Actor</Button>
-        <span className="ml-auto text-fg-3 text-[12.5px] font-mono">8,441 events</span>
+        <form role="search" onSubmit={onSearch} className="flex items-center gap-[10px] flex-1 max-w-[460px]">
+          <div className="glass xs p-[8px_12px] flex items-center gap-2 flex-1">
+            <Icon name="search" size={14} className="text-fg-3 shrink-0" />
+            <input
+              key={q}
+              type="search"
+              name="q"
+              defaultValue={q}
+              aria-label="Search by user"
+              className="bg-transparent border-0 outline-none text-fg-1 w-full text-[13px] font-sans"
+              placeholder="Search by a user's name or email"
+            />
+          </div>
+          <Button type="submit" variant="ghost" size="sm">Search</Button>
+        </form>
+        <select
+          aria-label="Event type"
+          value={event}
+          onChange={(change) => show({ event: change.target.value })}
+          className="glass xs p-[8px_12px] text-fg-1 text-[13px] font-sans [&>option]:text-black"
+        >
+          <option value="">All events</option>
+          {EVENT_TYPES.map((type) => <option key={type}>{type}</option>)}
+        </select>
+        <span role="status" className="ml-auto text-fg-3 text-[12.5px] font-mono">
+          {events.data && formatCount(events.data.totalItems, 'event')}
+        </span>
       </div>
 
-      <div className="glass overflow-hidden">
-        <table className="tbl">
-          <thead>
-            <tr>
-              <th className="w-[28px]"></th>
-              <th>Event type</th>
-              <th>Action</th>
-              <th>Actor</th>
-              <th>IP</th>
-              <th>Time</th>
-            </tr>
-          </thead>
-          <tbody>
-            {EVENTS.map((e) => (
-              <tr key={e.type + e.ts}>
-                <td>
-                  <span className={`inline-block w-[7px] h-[7px] rounded-full ${TONE_BG[e.tone]}`} />
-                </td>
-                <td><span className="font-mono text-[12px] text-accent-soft">{e.type}</span></td>
-                <td className="text-[13px]">{e.act}</td>
-                <td className="text-fg-2 text-[13px]">{e.actor}</td>
-                <td><span className="font-mono text-fg-3 text-[12px]">{e.ip}</span></td>
-                <td className="font-mono text-fg-3 text-[12px]">{e.ts}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <AdminList
+        what="audit events"
+        resource={events}
+        page={page}
+        onPage={(next) => show({ page: next })}
+        empty={q || event || page > 0 ? {
+          title: 'No events found',
+          body: 'No event matches these filters.',
+          action: <Button variant="ghost" size="sm" onClick={() => show({ q: '', event: '' })}>Clear filters</Button>,
+        } : { title: 'No events yet', body: 'Security and access changes appear here as they happen.' }}
+      >
+        {(items) => (
+          <div className="glass overflow-x-auto">
+            <table className="tbl">
+              <thead>
+                <tr>
+                  <th>Event</th>
+                  <th>Actor</th>
+                  <th>Affected user</th>
+                  <th>Organization</th>
+                  <th>Time</th>
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((e) => (
+                  <tr key={e.id}>
+                    <td>
+                      <div className="font-mono text-[12px] text-accent-soft">{e.eventType}</div>
+                      {Object.entries(e.details).map(([key, value]) => (
+                        <div key={key} className="font-mono text-fg-3 text-[11.5px] mt-[2px]">{key}: {value}</div>
+                      ))}
+                    </td>
+                    <td className="text-[13px]"><UserCell user={e.actor} none="System" /></td>
+                    <td className="text-[13px]"><UserCell user={e.target} none="None" /></td>
+                    <td className="text-fg-2 text-[13px]">{e.organization?.name ?? 'None'}</td>
+                    <td className="font-mono text-fg-3 text-[12px]">{formatDateTime(e.createdAt)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </AdminList>
     </AdminShell>
   );
+}
+
+function UserCell({ user, none }: { user: AdminAuditEvent['actor']; none: string }) {
+  if (!user) return <span className="text-fg-3">{none}</span>;
+  return <Link to={`/admin/users/${user.id}`} className="text-inherit">{userLabel(user)}</Link>;
 }

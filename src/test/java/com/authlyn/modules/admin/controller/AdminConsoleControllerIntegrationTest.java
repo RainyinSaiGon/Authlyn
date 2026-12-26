@@ -34,7 +34,9 @@ import com.authlyn.modules.identity.service.PlatformRoleService;
 import com.authlyn.modules.org.domain.OrgMemberEntity;
 import com.authlyn.modules.org.domain.OrganizationEntity;
 import com.authlyn.modules.org.repository.OrgMemberJpaRepository;
+import com.authlyn.modules.org.repository.OrgMemberRoleJpaRepository;
 import com.authlyn.modules.org.repository.OrganizationJpaRepository;
+import com.authlyn.modules.org.repository.RoleJpaRepository;
 import com.authlyn.modules.platform.domain.AuditLogEntity;
 import com.authlyn.modules.platform.repository.AuditLogJpaRepository;
 import com.authlyn.shared.mail.MailService;
@@ -59,7 +61,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest(properties = {
-        "spring.datasource.url=jdbc:h2:mem:authlyn-admin-it;MODE=PostgreSQL;DB_CLOSE_DELAY=-1",
+        "spring.datasource.url=jdbc:h2:mem:authlyn-admin-it;MODE=PostgreSQL;NON_KEYWORDS=KEY;DB_CLOSE_DELAY=-1",
         "spring.datasource.username=sa",
         "spring.datasource.password=",
         "spring.jpa.hibernate.ddl-auto=create-drop",
@@ -76,6 +78,8 @@ class AdminConsoleControllerIntegrationTest {
     @Autowired private IdentityJpaRepository identities;
     @Autowired private OrganizationJpaRepository organizations;
     @Autowired private OrgMemberJpaRepository members;
+    @Autowired private OrgMemberRoleJpaRepository memberRoles;
+    @Autowired private RoleJpaRepository roles;
     @Autowired private AuditLogJpaRepository auditLogs;
     @Autowired private PlatformRoleService platformRoleService;
 
@@ -90,6 +94,8 @@ class AdminConsoleControllerIntegrationTest {
     @BeforeEach
     void setUp() {
         auditLogs.deleteAll();
+        memberRoles.deleteAll();
+        roles.deleteAll();
         members.deleteAll();
         organizations.deleteAll();
         identities.deleteAll();
@@ -108,6 +114,7 @@ class AdminConsoleControllerIntegrationTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"/api/admin/stats", "/api/admin/users", "/api/admin/sessions",
+            "/api/admin/organizations", "/api/admin/roles", "/api/admin/audit-log",
             "/api/admin/users/6f0c1f0e-0000-4000-8000-000000000000", "/api/admin/not-built-yet"})
     void testAdminPathsRejectAnonymousAndOrdinaryUsers(String path) throws Exception {
         signUp("member@example.com");
@@ -146,6 +153,7 @@ class AdminConsoleControllerIntegrationTest {
         assertEquals(PlatformRole.ADMIN, users.findByEmail("verified@example.com").orElseThrow().getPlatformRole());
         assertEquals(PlatformRole.USER, users.findByEmail("unverified@example.com").orElseThrow().getPlatformRole());
         assertEquals(PlatformRole.USER, users.findByEmail("deleted@example.com").orElseThrow().getPlatformRole());
+        assertEquals(1, auditEvents("user.platform_admin_granted").size());
     }
 
     @Test
@@ -227,7 +235,7 @@ class AdminConsoleControllerIntegrationTest {
     void testInvalidParametersReturn400() throws Exception {
         String token = adminToken();
         for (String query : List.of("stats?days=0", "stats?days=91", "users?size=101", "users?page=-1",
-                "users?role=owner", "sessions?size=0", "users/not-a-uuid")) {
+                "users?role=owner", "sessions?size=0", "organizations?size=0", "roles?page=-1", "audit-log?size=101", "users/not-a-uuid")) {
             mockMvc.perform(as(token, get("/api/admin/" + query))).andExpect(status().isBadRequest());
         }
     }
@@ -267,9 +275,8 @@ class AdminConsoleControllerIntegrationTest {
         mockMvc.perform(refreshRequest(maya.refreshToken())).andExpect(status().isUnauthorized());
         assertEquals("admin_revoked", sessions.findById(maya.sessionId()).orElseThrow().getRevokeReason());
 
-        List<AuditLogEntity> audit = auditLogs.findAll();
+        List<AuditLogEntity> audit = auditEvents("session.admin_revoked");
         assertEquals(1, audit.size());
-        assertEquals("session.admin_revoked", audit.get(0).getEventType());
         assertEquals(users.findByEmail("admin@example.com").orElseThrow().getId(), audit.get(0).getActorUserId());
         assertEquals(users.findByEmail("maya@example.com").orElseThrow().getId(), audit.get(0).getTargetUserId());
         assertEquals(Map.of("sessionId", maya.sessionId().toString()), audit.get(0).getDetails());
@@ -284,11 +291,73 @@ class AdminConsoleControllerIntegrationTest {
         Login maya = login("maya@example.com");
         refresh(maya.refreshToken());
 
+        // Replaying it twice is one incident, so one audit row.
+        mockMvc.perform(refreshRequest(maya.refreshToken())).andExpect(status().isUnauthorized());
         mockMvc.perform(refreshRequest(maya.refreshToken())).andExpect(status().isUnauthorized());
 
+        assertEquals(1, auditEvents("session.refresh_reuse_detected").size());
         assertNotNull(sessions.findById(maya.sessionId()).orElseThrow().getRevokedAt());
         mockMvc.perform(as(token, get("/api/admin/sessions")))
                 .andExpect(jsonPath("$.items[?(@.id == '" + maya.sessionId() + "')]", hasSize(0)));
+    }
+
+    @Test
+    void testOrganizationAndRoleChangesAppearInTheAdminListsAndTheAuditLog() throws Exception {
+        String token = adminToken();
+        signUp("owner@example.com");
+        signUp("maya@example.com");
+        String owner = login("owner@example.com").accessToken();
+        UUID mayaId = users.findByEmail("maya@example.com").orElseThrow().getId();
+
+        String org = created(owner, "/api/orgs", Map.of("name", "Acme", "slug", "acme"));
+        String member = created(owner, "/api/orgs/" + org + "/members", Map.of("userId", mayaId));
+        String role = created(owner, "/api/orgs/" + org + "/roles", Map.of("key", "billing", "name", "Billing"));
+        String assignments = "/api/orgs/" + org + "/members/" + member + "/roles";
+        mockMvc.perform(as(owner, jsonPost(assignments, Map.of("roleId", role)))).andExpect(status().isNoContent());
+
+        mockMvc.perform(as(token, get("/api/admin/organizations")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[*].slug", contains("acme")))
+                .andExpect(jsonPath("$.items[0].members").value(2))
+                .andExpect(jsonPath("$.items[0].roles").value(1));
+        mockMvc.perform(as(token, get("/api/admin/roles")))
+                .andExpect(jsonPath("$.items[*].key", contains("billing")))
+                .andExpect(jsonPath("$.items[0].organization.name").value("Acme"))
+                .andExpect(jsonPath("$.items[0].assignments").value(1));
+
+        // Repeating a revoke changes nothing, so only the first one is recorded.
+        for (int attempt = 0; attempt < 2; attempt++) {
+            mockMvc.perform(as(owner, delete(assignments + "/" + role))).andExpect(status().isNoContent());
+        }
+
+        mockMvc.perform(as(token, get("/api/admin/audit-log")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[*].eventType", contains("role.revoked", "role.assigned", "role.created",
+                        "organization.member_added", "organization.created")))
+                .andExpect(jsonPath("$.items[1].actor.email").value("owner@example.com"))
+                .andExpect(jsonPath("$.items[1].target.email").value("maya@example.com"))
+                .andExpect(jsonPath("$.items[1].organization.name").value("Acme"))
+                .andExpect(jsonPath("$.items[1].details.role").value("billing"))
+                .andExpect(jsonPath("$.items[4].target", nullValue()));
+        mockMvc.perform(as(token, get("/api/admin/audit-log").param("event", "role.created")))
+                .andExpect(jsonPath("$.totalItems").value(1));
+        mockMvc.perform(as(token, get("/api/admin/audit-log").param("q", "MAYA@")))
+                .andExpect(jsonPath("$.totalItems").value(3));
+        mockMvc.perform(as(token, get("/api/admin/audit-log").param("q", "maya_")))
+                .andExpect(jsonPath("$.totalItems").value(0));
+    }
+
+    private String created(String token, String path, Map<String, ?> body) throws Exception {
+        return objectMapper.readTree(mockMvc.perform(as(token, jsonPost(path, body))).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString()).get("id").asText();
+    }
+
+    private MockHttpServletRequestBuilder jsonPost(String path, Map<String, ?> body) throws Exception {
+        return post(path).contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(body));
+    }
+
+    private List<AuditLogEntity> auditEvents(String eventType) {
+        return auditLogs.findAll().stream().filter(event -> event.getEventType().equals(eventType)).toList();
     }
 
     private record Login(UUID sessionId, String accessToken, String refreshToken) {}

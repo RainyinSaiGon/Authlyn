@@ -1,36 +1,29 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
 import { MemoryRouter } from 'react-router-dom';
+import { signInAsAdmin } from '@/test/adminToken';
+import { server } from '@/test/msw/server';
 import { Roles } from './Roles';
 
-function renderIt() {
-  return render(<MemoryRouter><Roles /></MemoryRouter>);
-}
+beforeEach(signInAsAdmin);
 
-test('renders page title', () => {
+const renderIt = () => render(<MemoryRouter><Roles /></MemoryRouter>);
+
+test('lists roles with their organization', async () => {
   renderIt();
-  expect(screen.getAllByText(/Roles/i).length).toBeGreaterThanOrEqual(1);
+  const role = await screen.findByRole('row', { name: /Billing Administrator/ });
+  expect(within(role).getByText('billing-admin')).toBeInTheDocument();
+  expect(within(role).getByText('Pagoda')).toBeInTheDocument();
+  expect(within(role).getByText('3 members')).toBeInTheDocument();
+  expect(screen.getByRole('status')).toHaveTextContent('1 role');
 });
 
-test('renders role list', () => {
+test('a failed load can be tried again', async () => {
+  server.use(http.get('*/api/admin/roles', () => new HttpResponse(null, { status: 500 }), { once: true }));
   renderIt();
-  expect(screen.getAllByText('Owner').length).toBeGreaterThanOrEqual(1);
-  expect(screen.getByText('Admin')).toBeInTheDocument();
-  expect(screen.getByText('Member')).toBeInTheDocument();
-  expect(screen.getByText('Guest')).toBeInTheDocument();
-});
-
-test('renders permissions panel', () => {
-  renderIt();
-  expect(screen.getByText('PERMISSIONS')).toBeInTheDocument();
-  expect(screen.getByText('identity:read')).toBeInTheDocument();
-});
-
-test('renders members section', () => {
-  renderIt();
-  expect(screen.getByText('MEMBERS')).toBeInTheDocument();
-});
-
-test('renders edit button', () => {
-  renderIt();
-  expect(screen.getByRole('button', { name: /Edit/i })).toBeInTheDocument();
+  expect(await screen.findByRole('alert')).toHaveTextContent("We couldn't load the roles.");
+  await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  expect(await screen.findByText('Billing Administrator')).toBeInTheDocument();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 });

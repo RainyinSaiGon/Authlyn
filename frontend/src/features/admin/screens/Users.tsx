@@ -3,14 +3,12 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { AdminShell } from '@/components/layout/AdminShell';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
-import { EmptyState } from '@/components/ui/EmptyState';
 import { Icon } from '@/components/ui/Icon';
 import { Segmented } from '@/components/ui/Segmented';
 import { StatusPill } from '@/components/ui/StatusPill';
 import { adminApi } from '@/features/admin/api/adminApi';
-import { LoadError } from '@/features/admin/components/LoadError';
-import { Pagination } from '@/features/admin/components/Pagination';
-import { formatDateTime, formatRelative, userLabel } from '@/features/admin/format';
+import { AdminList } from '@/features/admin/components/AdminList';
+import { formatCount, formatDateTime, formatRelative, userLabel } from '@/features/admin/format';
 import { useAdminResource } from '@/features/admin/hooks/useAdminResource';
 
 const ROLES = [{ value: '', label: 'All' }, { value: 'admin', label: 'Admins' }, { value: 'user', label: 'Users' }];
@@ -24,7 +22,7 @@ export function Users() {
   const page = Math.max(0, Number.parseInt(params.get('page') ?? '0', 10) || 0);
 
   const load = useCallback((signal: AbortSignal) => adminApi.users({ q, role, page }, signal), [q, role, page]);
-  const { data, error, loading, reload } = useAdminResource(load);
+  const users = useAdminResource(load);
 
   const show = (next: { q?: string; role?: string; page?: number }) => {
     const shown = new URLSearchParams();
@@ -59,23 +57,24 @@ export function Users() {
         </form>
         <Segmented label="Platform role" options={ROLES} value={role} onChange={(value) => show({ role: value })} />
         <span role="status" className="ml-auto text-fg-3 text-[12.5px] font-mono">
-          {data && `${data.totalItems.toLocaleString('en')} ${data.totalItems === 1 ? 'user' : 'users'}`}
+          {users.data && formatCount(users.data.totalItems, 'user')}
         </span>
       </div>
 
-      {error !== undefined && <LoadError error={error} what="the users" onRetry={reload} />}
-      <div aria-busy={loading}>
-        {!data && loading && <p className="text-fg-3 text-[13px]">Loading…</p>}
-        {data?.items.length === 0 && (
-          <EmptyState
-            title="No users found"
-            body="No account matches this search."
-            action={(q || role || page > 0) && (
-              <Button variant="ghost" size="sm" onClick={() => show({ q: '', role: '' })}>Clear filters</Button>
-            )}
-          />
-        )}
-        {data && data.items.length > 0 && (
+      <AdminList
+        what="users"
+        resource={users}
+        page={page}
+        onPage={(next) => show({ page: next })}
+        empty={{
+          title: 'No users found',
+          body: 'No account matches this search.',
+          action: (q || role || page > 0) && (
+            <Button variant="ghost" size="sm" onClick={() => show({ q: '', role: '' })}>Clear filters</Button>
+          ),
+        }}
+      >
+        {(items) => (
           <div className="glass overflow-x-auto">
             <table className="tbl">
               <thead>
@@ -88,7 +87,7 @@ export function Users() {
                 </tr>
               </thead>
               <tbody>
-                {data.items.map((u) => (
+                {items.map((u) => (
                   <tr key={u.id}>
                     <td>
                       <div className="flex items-center gap-3">
@@ -112,8 +111,7 @@ export function Users() {
             </table>
           </div>
         )}
-        {data && <Pagination label="Users pages" page={page} totalPages={data.totalPages} onPage={(next) => show({ page: next })} />}
-      </div>
+      </AdminList>
     </AdminShell>
   );
 }
