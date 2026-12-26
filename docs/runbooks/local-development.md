@@ -248,6 +248,16 @@ View pending Flyway migrations:
 SELECT * FROM flyway_schema_history ORDER BY installed_rank DESC LIMIT 10;
 ```
 
+### Making Yourself a Platform Admin
+
+The admin console (`/admin`) needs a platform admin. `AUTHLYN_BOOTSTRAP_ADMIN_EMAILS` only promotes accounts with a verified email, and password sign-ups can't verify theirs yet, so for a local account run:
+
+```sql
+UPDATE users SET platform_role = 'admin' WHERE email = 'you@example.com';
+```
+
+Then sign in again.
+
 ### Inspecting Redis
 
 ```bash

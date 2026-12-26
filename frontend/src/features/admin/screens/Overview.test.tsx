@@ -1,36 +1,56 @@
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
 import { MemoryRouter } from 'react-router-dom';
+import { signInAsAdmin } from '@/test/adminToken';
+import { adminStats } from '@/test/msw/handlers';
+import { server } from '@/test/msw/server';
 import { Overview } from './Overview';
 
-function renderIt() {
-  return render(<MemoryRouter><Overview /></MemoryRouter>);
-}
+beforeEach(signInAsAdmin);
 
-test('renders page title', () => {
+const renderIt = () => render(<MemoryRouter><Overview /></MemoryRouter>);
+
+test('shows the counts, daily sign-ins and recent sign-ins from the API', async () => {
   renderIt();
-  expect(screen.getAllByText('Overview').length).toBeGreaterThanOrEqual(1);
+  expect(await screen.findByText('1,247')).toBeInTheDocument();
+  expect(screen.getByText('+42 in 7 days')).toBeInTheDocument();
+  expect(screen.getByText('214')).toBeInTheDocument();
+  expect(screen.getByRole('row', { name: '26 Dec 9' })).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Maya Tran' })).toHaveAttribute('href', '/admin/users/user-1');
 });
 
-test('renders stat cards', () => {
+test('changing the time range asks the API for that many days', async () => {
+  const asked: (string | null)[] = [];
+  server.use(http.get('*/api/admin/stats', ({ request }) => {
+    asked.push(new URL(request.url).searchParams.get('days'));
+    return HttpResponse.json(adminStats);
+  }));
   renderIt();
-  expect(screen.getByText('ACTIVE USERS')).toBeInTheDocument();
-  expect(screen.getByText('SIGN-INS · 24H')).toBeInTheDocument();
-  expect(screen.getByText('MFA COVERAGE')).toBeInTheDocument();
+  await userEvent.click(await screen.findByRole('button', { name: '90d' }));
+  await vi.waitFor(() => expect(asked).toEqual(['30', '90']));
 });
 
-test('renders chart section', () => {
+test('an empty platform says so instead of drawing an empty chart', async () => {
+  server.use(http.get('*/api/admin/stats', () => HttpResponse.json({
+    ...adminStats, signInsByDay: [{ date: '2026-12-26', count: 0 }], recentSignIns: [],
+  })));
   renderIt();
-  expect(screen.getByText(/Sign-ins · last/i)).toBeInTheDocument();
+  expect(await screen.findByText('No sign-ins in this period.')).toBeInTheDocument();
+  expect(screen.getByText('Nobody has signed in yet.')).toBeInTheDocument();
 });
 
-test('renders recent events feed', () => {
+test('a failed load can be retried', async () => {
+  server.use(http.get('*/api/admin/stats', () => new HttpResponse(null, { status: 500 }), { once: true }));
   renderIt();
-  expect(screen.getByText('Recent events')).toBeInTheDocument();
-  expect(screen.getByText(/Passkey registered/)).toBeInTheDocument();
+  expect(await screen.findByRole('alert')).toHaveTextContent("We couldn't load the overview.");
+  await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  expect(await screen.findByText('1,247')).toBeInTheDocument();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 });
 
-test('renders period segmented control', () => {
+test('says so when the admin role was taken away', async () => {
+  server.use(http.get('*/api/admin/stats', () => new HttpResponse(null, { status: 403 })));
   renderIt();
-  expect(screen.getByText('14d')).toBeInTheDocument();
-  expect(screen.getByText('30d')).toBeInTheDocument();
+  expect(await screen.findByRole('alert')).toHaveTextContent('Your account no longer has admin access.');
 });

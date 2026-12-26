@@ -12,6 +12,8 @@ import jakarta.persistence.Table;
 @Table(name = "sessions")
 public class SessionEntity {
 
+    private static final int MAX_USER_AGENT_LENGTH = 512;
+
     @Id
     private UUID id;
 
@@ -46,7 +48,12 @@ public class SessionEntity {
     public void setUserId(UUID userId) { this.userId = userId; }
 
     public String getUserAgent() { return userAgent; }
-    public void setUserAgent(String userAgent) { this.userAgent = userAgent; }
+    /** The header is client-controlled, so its length is capped. */
+    public void setUserAgent(String userAgent) {
+        this.userAgent = userAgent != null && userAgent.length() > MAX_USER_AGENT_LENGTH
+                ? userAgent.substring(0, MAX_USER_AGENT_LENGTH)
+                : userAgent;
+    }
 
     public boolean isTrusted() { return trusted; }
     public void setTrusted(boolean trusted) { this.trusted = trusted; }

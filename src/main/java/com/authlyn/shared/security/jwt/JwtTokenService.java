@@ -2,6 +2,8 @@ package com.authlyn.shared.security.jwt;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
@@ -25,6 +27,11 @@ public class JwtTokenService {
     }
 
     public String issueAccessToken(UUID userId, UUID sessionId) {
+        return issueAccessToken(userId, sessionId, Set.of());
+    }
+
+    /** Scopes go in the space-separated {@code scope} claim, which Spring maps to {@code SCOPE_*} authorities. */
+    public String issueAccessToken(UUID userId, UUID sessionId, Set<String> scopes) {
         Instant now = Instant.now();
         JwtClaimsSet.Builder builder = JwtClaimsSet.builder()
                 .issuer(properties.getIssuer())
@@ -35,6 +42,10 @@ public class JwtTokenService {
 
         if (sessionId != null) {
             builder.claim("sid", sessionId.toString());
+        }
+
+        if (!scopes.isEmpty()) {
+            builder.claim("scope", String.join(" ", new TreeSet<>(scopes)));
         }
 
         JwtClaimsSet claims = builder.build();

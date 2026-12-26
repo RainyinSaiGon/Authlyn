@@ -56,6 +56,7 @@ public class SecurityConfig {
                         .requestMatchers("/oauth2/**", "/login/oauth2/**").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/info", "/actuator/prometheus",
                                 properties.getJwksPath()).permitAll()
+                        .requestMatchers("/api/admin/**").hasAuthority("SCOPE_admin")
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth2 -> oauth2.jwt(Customizer.withDefaults()));
 

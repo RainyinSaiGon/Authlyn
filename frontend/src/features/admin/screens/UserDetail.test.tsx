@@ -1,37 +1,51 @@
 import { render, screen } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { signInAsAdmin } from '@/test/adminToken';
+import { adminUserDetail } from '@/test/msw/handlers';
+import { server } from '@/test/msw/server';
 import { UserDetail } from './UserDetail';
 
-function renderIt() {
-  return render(<MemoryRouter><UserDetail /></MemoryRouter>);
-}
+beforeEach(signInAsAdmin);
 
-test('renders user name', () => {
+const renderIt = () => render(
+  <MemoryRouter initialEntries={['/admin/users/user-2']}>
+    <Routes><Route path="/admin/users/:id" element={<UserDetail />} /></Routes>
+  </MemoryRouter>,
+);
+
+test('shows the user named in the URL', async () => {
+  server.use(http.get('*/api/admin/users/:id', ({ params }) =>
+    HttpResponse.json({ ...adminUserDetail, id: params.id, displayName: 'Jon Park' })));
   renderIt();
-  expect(screen.getAllByText('Maya Tran').length).toBeGreaterThanOrEqual(1);
+  expect(await screen.findByRole('heading', { level: 1, name: 'Jon Park' })).toBeInTheDocument();
+  expect(screen.getByText('user-2')).toBeInTheDocument();
+  expect(screen.getByText('password, google')).toBeInTheDocument();
+  expect(screen.getByText('Not in any organization.')).toBeInTheDocument();
 });
 
-test('renders identity fields', () => {
+test('a session can be revoked from the Sessions tab', async () => {
+  let revoked = false;
+  server.use(
+    http.get('*/api/admin/users/:id', () =>
+      HttpResponse.json(revoked ? { ...adminUserDetail, sessions: [] } : adminUserDetail)),
+    http.delete('*/api/admin/sessions/session-2', () => {
+      revoked = true;
+      return new HttpResponse(null, { status: 204 });
+    }),
+  );
   renderIt();
-  expect(screen.getByText('USER ID')).toBeInTheDocument();
-  expect(screen.getByText('TENANT')).toBeInTheDocument();
-  expect(screen.getByText('MFA')).toBeInTheDocument();
+  await userEvent.click(await screen.findByRole('tab', { name: 'Sessions' }));
+  await userEvent.click(screen.getByRole('button', { name: /^Revoke/ }));
+  await userEvent.click(screen.getByRole('button', { name: 'Revoke session' }));
+  expect(await screen.findByText('No active sessions')).toBeInTheDocument();
 });
 
-test('renders tab navigation', () => {
+test.each([404, 400])('a %s answer means the user was not found', async (status) => {
+  server.use(http.get('*/api/admin/users/:id', () => new HttpResponse(null, { status })));
   renderIt();
-  expect(screen.getAllByText('Overview').length).toBeGreaterThanOrEqual(1);
-  expect(screen.getAllByText('Sessions').length).toBeGreaterThanOrEqual(1);
-  expect(screen.getAllByText('Roles').length).toBeGreaterThanOrEqual(1);
-});
-
-test('renders action buttons', () => {
-  renderIt();
-  expect(screen.getByRole('button', { name: /Email/i })).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: /Suspend/i })).toBeInTheDocument();
-});
-
-test('renders JWT section', () => {
-  renderIt();
-  expect(screen.getByText('Latest JWT')).toBeInTheDocument();
+  expect(await screen.findByText('User not found')).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Back to users' })).toBeInTheDocument();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 });

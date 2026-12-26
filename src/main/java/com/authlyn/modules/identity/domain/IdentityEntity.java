@@ -1,5 +1,8 @@
 package com.authlyn.modules.identity.domain;
 
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -26,7 +29,8 @@ public class IdentityEntity {
     @Column(name = "provider_email")
     private String providerEmail;
 
-    @Column(name = "profile", columnDefinition = "jsonb", nullable = false)
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "profile", nullable = false)
     private String profile;
 
     @Column(name = "created_at", updatable = false, nullable = false)

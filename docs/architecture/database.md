@@ -9,6 +9,9 @@ Migration SQL files remain the implementation source of truth. This document des
 - Current migrations:
   - `src/main/resources/db/migration/V1__init_authlyn_schema.sql`
   - `src/main/resources/db/migration/V2__sessions_expiry_and_revoke_reason.sql`
+  - `src/main/resources/db/migration/V3__password_reset_tokens.sql`
+  - `src/main/resources/db/migration/V4__chatbot_schema.sql`
+  - `src/main/resources/db/migration/V5__platform_role.sql`
 - Target database: PostgreSQL 18+
 - Primary key strategy: `UUID` with `gen_random_uuid()`
 - Timestamp strategy: `TIMESTAMPTZ` in UTC
@@ -136,7 +139,11 @@ Expected hot reads:
 - Expiry fields (`expires_at`) indicate time-based invalidation.
 - Access decisions should treat revoked or expired rows as non-active.
 
-### 5.3 Soft delete usage
+### 5.3 Platform role
+
+- `users.platform_role` (`V5`) is `VARCHAR(16) NOT NULL DEFAULT 'user'`, `CHECK (platform_role IN ('user','admin'))`. It marks platform admins and is separate from `org_members.status` and `roles`.
+
+### 5.4 Soft delete usage
 
 - `users` and `organizations` include `deleted_at` for soft-delete workflows.
 - Related data cleanup is currently driven by FK delete behavior and future policy tasks.
@@ -149,7 +156,7 @@ Expected hot reads:
 
 ## 7. Next Additions (Planned)
 
-### 7.1 Phase 2: OAuth/OIDC authorization server (planned migration `V5`)
+### 7.1 Phase 2: OAuth/OIDC authorization server (planned migration `V6`)
 
 Design: [oidc-authorization-server.md](./oidc-authorization-server.md).
 
@@ -159,7 +166,6 @@ Design: [oidc-authorization-server.md](./oidc-authorization-server.md).
 | `oauth_client_metadata` | `modules.identity` | Authlyn fields Spring does not store: `client_id` (PK, FK to `oauth2_registered_client.client_id` with cascade delete), `name`, `type`, `first_party`, `enabled`, `audiences TEXT` (comma-separated, like Spring's own columns), `logo_uri`, `homepage_uri`, `created_at`, `updated_at` |
 | `oauth2_authorization` | `modules.identity` | Spring Authorization Server's authorization table (standard schema): codes, access/refresh/ID token metadata. Authlyn adds `user_id UUID` and `session_id UUID` (FK to `sessions`, cascade) so session revocation can find and revoke them |
 | `oauth2_authorization_consent` | `modules.identity` | Spring Authorization Server's consent table (standard schema), plus `granted_at TIMESTAMPTZ` |
-| `users.platform_role` | `modules.identity` | `VARCHAR(16) NOT NULL DEFAULT 'user'`, `CHECK (platform_role IN ('user','admin'))` |
 
 Rules:
 - Token values are stored hashed (SHA-256), never raw; only metadata needed for revocation and introspection is kept.

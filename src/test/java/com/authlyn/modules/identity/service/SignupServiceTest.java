@@ -55,7 +55,7 @@ class SignupServiceTest {
         when(userRepository.existsByEmail(anyString())).thenReturn(false);
         when(jwtTokenService.issueAccessToken(any(UUID.class), any(UUID.class))).thenReturn("access-token");
 
-        SignupResponse response = service.signup(new SignupRequest("user@example.com", "password123", "Alice"));
+        SignupResponse response = service.signup(new SignupRequest("user@example.com", "password123", "Alice"), "test-agent");
 
         assertNotNull(response.userId());
         assertEquals("access-token", response.accessToken());
@@ -72,7 +72,7 @@ class SignupServiceTest {
         when(userRepository.existsByEmail("user@example.com")).thenReturn(false);
         when(jwtTokenService.issueAccessToken(any(UUID.class), any(UUID.class))).thenReturn("access-token");
 
-        service.signup(new SignupRequest("User@EXAMPLE.COM", "password123", null));
+        service.signup(new SignupRequest("User@EXAMPLE.COM", "password123", null), "test-agent");
 
         verify(userRepository).existsByEmail("user@example.com");
     }
@@ -82,7 +82,7 @@ class SignupServiceTest {
         when(userRepository.existsByEmail("existing@example.com")).thenReturn(true);
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class,
-                () -> service.signup(new SignupRequest("existing@example.com", "password123", null)));
+                () -> service.signup(new SignupRequest("existing@example.com", "password123", null), "test-agent"));
 
         assertEquals(HttpStatus.CONFLICT, ex.getStatusCode());
     }
@@ -92,7 +92,7 @@ class SignupServiceTest {
         when(userRepository.existsByEmail(anyString())).thenReturn(false);
         when(jwtTokenService.issueAccessToken(any(UUID.class), any(UUID.class))).thenReturn("access-token");
 
-        service.signup(new SignupRequest("user@example.com", "plaintext", null));
+        service.signup(new SignupRequest("user@example.com", "plaintext", null), "test-agent");
 
         verify(userRepository).save(any(UserEntity.class));
         // BCrypt hash is verified by the save call; the entity will contain a bcrypt hash,

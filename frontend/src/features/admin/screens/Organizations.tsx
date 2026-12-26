@@ -23,7 +23,8 @@ export function Organizations() {
   return (
     <AdminShell
       active="orgs"
-      crumbs={['Pagoda', 'Organizations']}
+      sampleData
+      crumbs={['Admin console', 'Organizations']}
       title="Organizations"
       actions={<Button size="sm" icon="plus">New org</Button>}
     >

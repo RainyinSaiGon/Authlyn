@@ -31,7 +31,8 @@ export function Roles() {
   return (
     <AdminShell
       active="roles"
-      crumbs={['Pagoda', 'Roles & permissions']}
+      sampleData
+      crumbs={['Admin console', 'Roles & permissions']}
       title="Roles & permissions"
       actions={<Button size="sm" icon="plus">New role</Button>}
     >

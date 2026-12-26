@@ -29,7 +29,8 @@ export function DevApiKeys() {
   return (
     <AdminShell
       active="keys"
-      crumbs={['Pagoda', 'API Keys']}
+      sampleData
+      crumbs={['Admin console', 'API Keys']}
       title="API Keys"
       actions={<Button size="sm" icon="plus">New API key</Button>}
     >

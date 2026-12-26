@@ -1,13 +1,8 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { routes } from './router';
+import { signInAsAdmin } from '@/test/adminToken';
 import { expectNoA11yViolations } from '@/test/a11y';
-
-/** An unsigned JWT whose payload grants the admin role, enough for RequireAdmin's client-side check. */
-function fakeAdminToken(): string {
-  const encode = (value: object) => btoa(JSON.stringify(value)).replace(/=+$/, '');
-  return `${encode({ alg: 'none' })}.${encode({ sub: 'user-1', roles: ['admin'] })}.`;
-}
 
 const PAGES = [
   '/', '/pricing', '/docs',
@@ -22,10 +17,7 @@ const PAGES = [
 ];
 
 describe('every page meets WCAG 2.2 A/AA (axe-core, contrast excluded)', () => {
-  beforeEach(() => {
-    localStorage.setItem('authlyn.token', fakeAdminToken());
-    localStorage.setItem('authlyn.refreshToken', 'refresh-1');
-  });
+  beforeEach(signInAsAdmin);
 
   it.each(PAGES)('%s', async (path) => {
     const router = createMemoryRouter(routes, { initialEntries: [path] });

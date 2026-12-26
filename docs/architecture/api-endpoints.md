@@ -18,7 +18,7 @@ It is the API-side counterpart of `docs/architecture/interfaces.md` and should b
 
 - `public`: no bearer token required
 - `bearer-user`: valid user access token required
-- `bearer-admin`: valid access token with the `SCOPE_admin` authority (no token carries it until Phase 2; see section 7.14)
+- `bearer-admin`: valid access token with the `SCOPE_admin` authority (issued to platform admins; see section 6.2)
 - `client`: the caller authenticates as a registered OAuth client (Phase 2, section 7)
 
 ### 0.3 Error Envelope (Logical Contract)
@@ -497,7 +497,89 @@ The admin assistant answers questions from the indexed architecture docs and can
 
 Revocation is two-step on purpose: the assistant must show the code to the admin, and the admin must send it back before anything is revoked. Tools never take an `orgId`; they are platform-scoped.
 
-> **Known gap:** access tokens issued by `JwtTokenService` do not yet carry a `scope` claim, so no token currently has `SCOPE_admin` and this endpoint returns `403` for every caller. Admin scopes arrive with token audience and scopes in Phase 2 (section 7.14).
+### 6.2 Platform Admins and the `admin` Scope
+
+- A platform admin is a user with `users.platform_role = 'admin'`. It is unrelated to being an `admin` member of an organization.
+- Login, social-login exchange and refresh put `"scope": "admin"` in a platform admin's access token. Other users' tokens have no `scope` claim until Phase 2 (section 7.14).
+- Every path under `/api/admin/**` requires `SCOPE_admin`: `401` without a valid token, `403` without the scope.
+- The role is read each time a token is issued. A newly promoted admin gets the scope at the next refresh or sign-in; a demoted admin keeps it until the current access token expires (15 minutes by default).
+- The first admins come from `AUTHLYN_BOOTSTRAP_ADMIN_EMAILS` (comma-separated): at startup, listed users are promoted if their email is **verified**. Unverified accounts are skipped, because anyone can sign up with an address they do not own. Password sign-ups cannot verify their email yet, so for a local account set the role in SQL (see the local development runbook).
+
+---
+
+## 6A. Admin Console Endpoints
+
+All are `bearer-admin`, mapped to `AdminConsoleController`. Deleted users are left out of the user and session lists and counts; sign-in counts include them. An **active session** is neither revoked nor expired. A **sign-in** is a session being started, so signing up counts as one.
+
+Paged endpoints take `page` (from 0, default 0) and `size` (1-100, default 20) and return:
+
+```json
+{ "items": [], "page": 0, "size": 20, "totalItems": 0, "totalPages": 0 }
+```
+
+Out-of-range parameters return `400`.
+
+### 6A.1 Stats
+
+- **Method/Path:** `GET /api/admin/stats?days=30`
+- `days` (1-90, default 30) sets the length of `signInsByDay`, which has one entry per UTC day, oldest first, ending today, including days with zero sign-ins.
+
+```json
+{
+  "users": 12,
+  "newUsersLast7Days": 3,
+  "organizations": 2,
+  "activeSessions": 9,
+  "signInsLast24Hours": 4,
+  "signInsByDay": [{ "date": "2026-12-26", "count": 4 }],
+  "recentSignIns": [
+    { "sessionId": "uuid", "userId": "uuid", "email": "user@example.com", "displayName": null, "signedInAt": "2026-12-26T04:00:00Z" }
+  ]
+}
+```
+
+`recentSignIns` holds the 5 newest sessions, revoked ones included.
+
+### 6A.2 List Users
+
+- **Method/Path:** `GET /api/admin/users?q=&role=&page=&size=`
+- `q` matches part of the email or display name (case-insensitive), or a whole user id. `role` is `admin` or `user`. Newest accounts first.
+
+```json
+{
+  "id": "uuid", "email": "user@example.com", "emailVerified": false, "displayName": null,
+  "platformRole": "user", "createdAt": "2026-12-01T00:00:00Z", "lastActiveAt": null,
+  "organizations": [{ "id": "uuid", "name": "Acme", "slug": "acme", "membership": "admin" }]
+}
+```
+
+`lastActiveAt` is the newest `last_seen_at` of the user's sessions; it moves at sign-in and at each token refresh.
+
+### 6A.3 User Detail
+
+- **Method/Path:** `GET /api/admin/users/{userId}`
+- **Response:** the fields of 6A.2 plus `signInMethods` (`"password"` and provider names such as `"google"`) and `sessions`, the user's active sessions in the shape of 6A.4.
+- `404` when the user does not exist or is deleted.
+
+### 6A.4 List Active Sessions
+
+- **Method/Path:** `GET /api/admin/sessions?page=&size=`, most recently seen first
+
+```json
+{
+  "id": "uuid", "userId": "uuid", "email": "user@example.com", "displayName": null,
+  "userAgent": "Mozilla/5.0 ...", "createdAt": "2026-12-26T04:00:00Z",
+  "lastSeenAt": "2026-12-26T04:00:00Z", "expiresAt": "2027-01-25T04:00:00Z"
+}
+```
+
+`userAgent` is what the browser sent at sign-in, cut to 512 characters; `null` for sessions started before it was recorded. IP address and location are not recorded.
+
+### 6A.5 Revoke a Session
+
+- **Method/Path:** `DELETE /api/admin/sessions/{sessionId}`
+- Revokes the session and its refresh tokens; its access tokens stop working at once. Writes a `session.admin_revoked` row to `audit_logs`.
+- `204`, also when the session was already revoked (no second audit row). `404` when it does not exist.
 
 ---
 
@@ -695,7 +777,7 @@ Validation (`400`):
 
 ### 7.14 Changes to Existing Endpoints
 
-- **Every access token** (sections 2.2, 2.3, 3.3 included) gains `aud`, `scope`, `client_id` and `amr`. First-party logins get `client_id = authlyn-web`, `aud = ["authlyn-api"]`, and the scopes the user is entitled to (`orgs:read orgs:write`, plus `admin` for platform admins).
+- **Every access token** (sections 2.2, 2.3, 3.3 included) gains `aud`, `scope`, `client_id` and `amr`. First-party logins get `client_id = authlyn-web`, `aud = ["authlyn-api"]`, and the scopes the user is entitled to (`orgs:read orgs:write`, plus `admin` for platform admins, which is already in place: section 6.2).
 - **Every protected `/api/*` endpoint** rejects tokens whose `aud` lacks `authlyn-api` (`401`). `/api/admin/**` requires `SCOPE_admin`. Org endpoints (sections 4, 5) require `SCOPE_orgs:read` for reads and `SCOPE_orgs:write` for writes.
 - **Section 3.2:** social login started from an OAuth flow sets `AUTHLYN_AS` and resumes `/oauth2/authorize` instead of redirecting to `/oauth/callback`.
 - **Section 2.4 (`me`)** adds `platformRole` to the response.
@@ -708,7 +790,7 @@ Validation (`400`):
 
 - API key lifecycle
 - Webhook endpoint lifecycle and delivery inspection
-- Audit query and admin-only operations
+- Audit query and the remaining admin-only operations
 
 ### 8.2 Advanced IAM
 

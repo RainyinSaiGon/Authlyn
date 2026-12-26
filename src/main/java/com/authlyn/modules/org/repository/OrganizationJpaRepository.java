@@ -11,6 +11,8 @@ import com.authlyn.modules.org.domain.OrganizationEntity;
 
 public interface OrganizationJpaRepository extends JpaRepository<OrganizationEntity, UUID> {
 
+    long countByDeletedAtIsNull();
+
     Optional<OrganizationEntity> findBySlug(String slug);
 
     List<OrganizationEntity> findAllByIdIn(Collection<UUID> ids);

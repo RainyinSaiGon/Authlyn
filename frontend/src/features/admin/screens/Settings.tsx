@@ -26,7 +26,8 @@ export function Settings() {
   return (
     <AdminShell
       active="settings"
-      crumbs={['Pagoda', 'Settings']}
+      sampleData
+      crumbs={['Admin console', 'Settings']}
       title="Settings"
     >
       <div className="grid grid-cols-[200px_1fr] gap-[14px]">
