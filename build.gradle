@@ -54,7 +54,8 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
     implementation 'org.springframework.boot:spring-boot-starter-data-redis'
 
-    implementation 'org.flywaydb:flyway-core'
+    // Not flyway-core alone: since Spring Boot 4 the auto-configuration that runs migrations is in this starter.
+    implementation 'org.springframework.boot:spring-boot-starter-flyway'
     runtimeOnly 'org.postgresql:postgresql'
     implementation 'io.lettuce:lettuce-core'
     implementation 'com.fasterxml.jackson.datatype:jackson-datatype-jsr310'
