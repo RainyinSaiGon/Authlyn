@@ -1,5 +1,7 @@
 # [Use Case] Configure Platform Settings
 
+> **What is built:** a read-only page with the deployment's configuration (`GET /api/admin/settings`). Settings are environment variables, so changing them here, and the rest of this use case, is not built.
+
 ## Actors
 
 - Primary: Platform Admin

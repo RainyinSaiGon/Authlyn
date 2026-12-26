@@ -94,7 +94,7 @@ test('an ordinary user is sent away from the admin console', async ({ page, back
 test('the connected admin pages have no WCAG 2.2 A/AA violations in a real browser', async ({ page, backend }) => {
   const admin = backend.addUser('admin@pagoda.dev', PASSWORD, 'Ada Admin', true);
   await signIn(page, admin.email);
-  for (const path of ['/admin', '/admin/users', `/admin/users/${admin.userId}`, '/admin/sessions', '/admin/keys',
+  for (const path of ['/admin', '/admin/users', `/admin/users/${admin.userId}`, '/admin/sessions', '/admin/keys', '/admin/settings',
     '/admin/orgs', '/admin/roles', '/admin/audit', '/admin/jwks', '/admin/apps', '/admin/new-app']) {
     await page.goto(path);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();

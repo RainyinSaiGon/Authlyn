@@ -839,6 +839,22 @@ Each row is written in the same transaction as the action. Sign-ins are not audi
 - **Revoke:** `DELETE /api/admin/api-keys/{keyId}`. The key stops working at once, and its owner sees this under recent security events. `204`, also when it was already revoked; `404` when it does not exist.
 - An admin cannot make keys for someone else.
 
+### 6A.10 Settings
+
+- **Method/Path:** `GET /api/admin/settings` (`AdminSettingsController`)
+- How the deployment is configured. Settings come from environment variables, so there is no endpoint to change them. Secrets are never included, only whether they are set.
+
+```json
+{
+  "issuer": "https://auth.example.com", "frontendUrl": "https://example.com", "allowedOrigins": ["https://example.com"],
+  "trustedProxies": ["10.0.0.0/8"], "signInProviders": ["github", "google"], "twoStepSignIn": true,
+  "emailFrom": "Authlyn <no-reply@example.com>", "temporarySigningKey": false, "assistant": true,
+  "accessTokenMinutes": 15, "refreshTokenDays": 30, "passwordResetTokenMinutes": 60, "emailVerificationTokenHours": 24
+}
+```
+
+`emailFrom` is `null` when no email is sent. `temporarySigningKey` means no key is configured (local development): tokens stop working after a restart. `assistant` says whether section 6 has an API key.
+
 ---
 
 ## 7. OAuth 2.1 / OpenID Connect Authorization Server (Phase 2)

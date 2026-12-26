@@ -388,6 +388,14 @@ export class FakeBackend {
         return { ...k, email, displayName };
       })));
     }
+    if (key === 'GET /api/admin/settings') {
+      return json(route, 200, {
+        issuer: 'https://auth.pagoda.dev', frontendUrl: 'https://pagoda.dev', allowedOrigins: ['https://pagoda.dev'],
+        trustedProxies: ['10.0.0.0/8'], signInProviders: ['github', 'google'], twoStepSignIn: true,
+        emailFrom: 'Authlyn <no-reply@pagoda.dev>', temporarySigningKey: false, assistant: true,
+        accessTokenMinutes: 15, refreshTokenDays: 30, passwordResetTokenMinutes: 60, emailVerificationTokenHours: 24,
+      });
+    }
     if (key === 'GET /api/admin/sessions') return json(route, 200, page(active.map(sessionJson)));
 
     if (key === 'GET /api/admin/organizations') {

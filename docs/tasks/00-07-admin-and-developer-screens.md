@@ -41,7 +41,7 @@ All admin screens are wrapped in `AdminShell` with the correct `active`, `crumbs
 - [x] `ApiKeys.tsx` — 4 stat pills, API key table (label, prefix with mask, env pill, scopes, last used, request count, menu); mounts at `/admin/keys`
 - [x] `Webhooks.tsx` — 2-column layout: endpoint list (URL, health status pill, event count, success rate), delivery detail panel (event name, delivery metadata, JSON payload code block, resend/copy buttons); mounts at `/admin/webhooks`
 - [x] `Jwks.tsx` — 2-column key cards (active key: kid, algorithm, rotation progress bar; previous key: trust window countdown, public URL copy), JWKS JSON response preview panel; mounts at `/admin/jwks`
-- [x] `Logs.tsx` — live log viewer: streaming status banner, fixed-column log table (timestamp, level with color, event name, message); mounts at `/admin/logs`
+- [x] `Logs.tsx` — live log viewer: streaming status banner, fixed-column log table (timestamp, level with color, event name, message); mounts at `/admin/logs` (removed later, see [UC-52](../UC/UC-52-live-log-stream.md))
 
 **Onboarding wizard** — `frontend/src/features/onboarding/`
 

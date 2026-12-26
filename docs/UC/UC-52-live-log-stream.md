@@ -1,5 +1,7 @@
 # [Use Case] View Live Log Stream
 
+> **Not built, and the mockup page was removed.** Security events are on the Audit Log page; read server logs where the app is hosted. Server logs can hold personal data, so showing them in the browser needs redaction first.
+
 ## Actors
 
 - Primary: Platform Admin / Developer

@@ -41,7 +41,6 @@ const ADMIN_NAV: NavGroup[] = [
       { id: 'keys',     label: 'API Keys',  icon: 'key',     path: '/admin/keys' },
       { id: 'webhooks', label: 'Webhooks',  icon: 'webhook', path: '/admin/webhooks' },
       { id: 'jwks',     label: 'JWKS',      icon: 'code',    path: '/admin/jwks' },
-      { id: 'logs',     label: 'Logs',      icon: 'logs',    path: '/admin/logs' },
     ],
   },
   {
@@ -84,7 +83,8 @@ export function AdminShell({ active, crumbs, title, actions, sampleData = false,
       <Sidebar nav={ADMIN_NAV} active={active} footer={<SignedInUser />} />
       <main id={MAIN_CONTENT_ID} tabIndex={-1} className="appmain outline-none">
         <AppBar crumbs={crumbs} title={title} actions={actions} />
-        <div className="appbody">
+        {/* Focusable, so a page without links or buttons can still be scrolled with the keyboard. */}
+        <div className="appbody" role="region" aria-label="Page content" tabIndex={0}>
           {sampleData && <SampleDataNotice />}
           {children}
         </div>

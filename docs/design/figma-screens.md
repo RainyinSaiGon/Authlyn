@@ -71,7 +71,6 @@ The Authlyn UI was designed using Claude Design and lives in the `design/` folde
 | ApiKeys (developer) | `/admin/keys` |
 | Webhooks | `/admin/webhooks` |
 | Jwks | `/admin/jwks` |
-| Logs | `/admin/logs` |
 | Onboarding | `/onboarding` |
 | NotFound | `*` catch-all |
 | ServerError | Standalone |
