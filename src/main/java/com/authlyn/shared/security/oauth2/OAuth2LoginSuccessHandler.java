@@ -11,6 +11,7 @@ import com.authlyn.shared.security.jwt.AuthlynJwtProperties;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpHeaders;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
 import org.springframework.security.oauth2.core.user.OAuth2User;
@@ -109,6 +110,7 @@ public class OAuth2LoginSuccessHandler implements AuthenticationSuccessHandler {
         SessionEntity session = new SessionEntity();
         session.setId(UUID.randomUUID());
         session.setUserId(user.getId());
+        session.setUserAgent(request.getHeader(HttpHeaders.USER_AGENT));
         session.setCreatedAt(now);
         session.setLastSeenAt(now);
         session.setExpiresAt(now.plusSeconds(jwtProperties.getRefreshTokenDays() * 86400L));

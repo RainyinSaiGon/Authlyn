@@ -27,7 +27,7 @@ Scope decisions (2026-11-14): customer identity plus service-to-service; portfol
 ### Backend
 
 - [ ] Add Spring Authorization Server; map its JWK set to `/.well-known/jwks.json`
-- [ ] Migration `V5`: client, authorization and consent tables, `oauth_client_metadata`, `users.platform_role`
+- [ ] Migration `V6`: client, authorization and consent tables, `oauth_client_metadata` (`users.platform_role` shipped early in `V5`)
 - [ ] Client registry (`OAuthClientService`) and admin endpoints `/api/admin/oauth/clients`
 - [ ] Browser session cookie `AUTHLYN_AS` and `POST/DELETE /api/public/auth/browser-session`; social login resumes OAuth flows
 - [ ] Authorization code + PKCE, refresh rotation with reuse detection, client credentials
@@ -35,7 +35,8 @@ Scope decisions (2026-11-14): customer identity plus service-to-service; portfol
 - [ ] Token customizer: `aud`, `scope`, `client_id`, `sid`, `org_id`, `amr` on every access token, first-party logins included
 - [ ] ID token, `/userinfo`, `/connect/logout`, `/oauth2/revoke` (with `jti` deny list), `/oauth2/introspect`
 - [ ] Resource server: require `aud` ∋ `authlyn-api`; `/api/admin/**` needs `SCOPE_admin`; org endpoints need `orgs:read` / `orgs:write`
-- [ ] Platform role: `PlatformRoleService`, `AUTHLYN_BOOTSTRAP_ADMIN_EMAILS`, `PUT /api/admin/users/{id}/platform-role`
+- [x] Platform role: `PlatformRoleService`, `AUTHLYN_BOOTSTRAP_ADMIN_EMAILS`
+- [ ] `PUT /api/admin/users/{id}/platform-role`
 - [ ] Multiple signing keys with one active `kid`
 
 ### Frontend
@@ -43,7 +44,7 @@ Scope decisions (2026-11-14): customer identity plus service-to-service; portfol
 - [ ] `/oauth/consent` page
 - [ ] Sign-in screen handles `?flow=oauth` (browser-session sign-in, then return to `/oauth2/authorize`)
 - [ ] Vite proxy for `/oauth2`, `/userinfo`, `/connect`
-- [ ] `RequireAdmin` checks `scope` contains `admin` instead of a `roles` claim
+- [x] `RequireAdmin` checks `scope` contains `admin` instead of a `roles` claim
 
 ### Tests
 

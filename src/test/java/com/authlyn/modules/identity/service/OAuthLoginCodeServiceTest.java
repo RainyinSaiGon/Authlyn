@@ -2,6 +2,7 @@ package com.authlyn.modules.identity.service;
 
 import java.time.Instant;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -61,7 +62,7 @@ class OAuthLoginCodeServiceTest {
         UserEntity user = new UserEntity();
         user.setId(userId);
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
-        when(jwtTokenService.issueAccessToken(userId, sessionId)).thenReturn("access-token");
+        when(jwtTokenService.issueAccessToken(userId, sessionId, Set.of())).thenReturn("access-token");
     }
 
     @Test

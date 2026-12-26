@@ -1,6 +1,7 @@
 package com.authlyn.modules.identity.service;
 
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -62,9 +63,9 @@ class LoginServiceTest {
         UserEntity user = savedUser("alice@example.com", passwordEncoder.encode("correct-password"));
 
         when(userRepository.findByEmail("alice@example.com")).thenReturn(Optional.of(user));
-        when(jwtTokenService.issueAccessToken(eq(user.getId()), any(UUID.class))).thenReturn("access-token");
+        when(jwtTokenService.issueAccessToken(eq(user.getId()), any(UUID.class), eq(Set.of()))).thenReturn("access-token");
 
-        LoginResponse response = service.login(new LoginRequest("alice@example.com", "correct-password"));
+        LoginResponse response = service.login(new LoginRequest("alice@example.com", "correct-password"), "test-agent");
 
         assertEquals(user.getId(), response.userId());
         assertNotNull(response.sessionId());
@@ -78,7 +79,7 @@ class LoginServiceTest {
         when(userRepository.findByEmail("alice@example.com")).thenReturn(Optional.of(user));
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class,
-                () -> service.login(new LoginRequest("alice@example.com", "wrong-password")));
+                () -> service.login(new LoginRequest("alice@example.com", "wrong-password"), "test-agent"));
 
         assertEquals(HttpStatus.UNAUTHORIZED, ex.getStatusCode());
     }
@@ -88,7 +89,7 @@ class LoginServiceTest {
         when(userRepository.findByEmail("nobody@example.com")).thenReturn(Optional.empty());
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class,
-                () -> service.login(new LoginRequest("nobody@example.com", "any-password")));
+                () -> service.login(new LoginRequest("nobody@example.com", "any-password"), "test-agent"));
 
         assertEquals(HttpStatus.UNAUTHORIZED, ex.getStatusCode());
     }
@@ -100,7 +101,7 @@ class LoginServiceTest {
         when(userRepository.findByEmail("deleted@example.com")).thenReturn(Optional.of(deleted));
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class,
-                () -> service.login(new LoginRequest("deleted@example.com", "password")));
+                () -> service.login(new LoginRequest("deleted@example.com", "password"), "test-agent"));
 
         assertEquals(HttpStatus.UNAUTHORIZED, ex.getStatusCode());
     }
@@ -113,7 +114,7 @@ class LoginServiceTest {
         when(userRepository.findByEmail("nobody@example.com")).thenReturn(Optional.empty());
 
         assertThrows(ResponseStatusException.class,
-                () -> timedService.login(new LoginRequest("nobody@example.com", "any-password")));
+                () -> timedService.login(new LoginRequest("nobody@example.com", "any-password"), "test-agent"));
 
         // Same bcrypt work as a wrong password, so response time does not reveal unknown emails.
         verify(spyEncoder, times(1)).matches(eq("any-password"), anyString());
@@ -125,7 +126,7 @@ class LoginServiceTest {
         when(userRepository.findByEmail("social@example.com")).thenReturn(Optional.of(socialOnly));
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class,
-                () -> service.login(new LoginRequest("social@example.com", "anything")));
+                () -> service.login(new LoginRequest("social@example.com", "anything"), "test-agent"));
 
         assertEquals(HttpStatus.UNAUTHORIZED, ex.getStatusCode());
     }

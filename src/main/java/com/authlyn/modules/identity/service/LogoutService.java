@@ -2,6 +2,7 @@ package com.authlyn.modules.identity.service;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
@@ -31,7 +32,6 @@ public class LogoutService {
 
     @Transactional
     public void logout(UUID userId, UUID sessionId) {
-        Instant now = Instant.now();
         SessionEntity session = sessionRepository.findById(sessionId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Session not found"));
 
@@ -39,9 +39,29 @@ public class LogoutService {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Session not found");
         }
 
-        redisSessionStateService.revokeSession(sessionId, session.getExpiresAt(), "user_logout");
-        sessionRepository.revoke(sessionId, now, "user_logout");
-        refreshTokenRepository.revokeAllBySessionId(sessionId, now, "user_logout");
+        revoke(session, "user_logout");
+    }
+
+    /**
+     * Revokes any session on behalf of an administrator. Returns the session if this call revoked
+     * it, or empty if it was already revoked.
+     */
+    @Transactional
+    public Optional<SessionEntity> revokeAsAdmin(UUID sessionId) {
+        SessionEntity session = sessionRepository.findById(sessionId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Session not found"));
+        if (session.getRevokedAt() != null) {
+            return Optional.empty();
+        }
+        revoke(session, "admin_revoked");
+        return Optional.of(session);
+    }
+
+    private void revoke(SessionEntity session, String reason) {
+        Instant now = Instant.now();
+        redisSessionStateService.revokeSession(session.getId(), session.getExpiresAt(), reason);
+        sessionRepository.revoke(session.getId(), now, reason);
+        refreshTokenRepository.revokeAllBySessionId(session.getId(), now, reason);
     }
 
     @Transactional

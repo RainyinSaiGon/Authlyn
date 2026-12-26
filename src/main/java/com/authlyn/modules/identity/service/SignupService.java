@@ -48,7 +48,7 @@ public class SignupService {
     }
 
     @Transactional
-    public SignupResponse signup(SignupRequest request) {
+    public SignupResponse signup(SignupRequest request, String userAgent) {
         String normalizedEmail = request.email().toLowerCase(Locale.ROOT).strip();
 
         if (userRepository.existsByEmail(normalizedEmail)) {
@@ -69,6 +69,7 @@ public class SignupService {
         SessionEntity session = new SessionEntity();
         session.setId(UUID.randomUUID());
         session.setUserId(user.getId());
+        session.setUserAgent(userAgent);
         session.setCreatedAt(now);
         session.setLastSeenAt(now);
         session.setExpiresAt(now.plus(Duration.ofDays(properties.getRefreshTokenDays())));

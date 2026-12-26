@@ -97,7 +97,8 @@ public class OAuthLoginCodeService {
         refreshToken.setExpiresAt(session.getExpiresAt());
         refreshTokenRepository.save(refreshToken);
 
-        String accessToken = jwtTokenService.issueAccessToken(user.getId(), session.getId());
+        String accessToken = jwtTokenService.issueAccessToken(
+                user.getId(), session.getId(), user.getPlatformRole().accessTokenScopes());
         return new LoginResponse(user.getId(), session.getId(), accessToken, rawRefreshToken, session.getExpiresAt());
     }
 

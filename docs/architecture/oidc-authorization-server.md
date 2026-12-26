@@ -109,7 +109,7 @@ A client can only request scopes in its registered `allowedScopes`. Requested sc
 
 ### 8.1 Platform admins
 
-Today nothing in the schema marks a platform admin; the only "admin" is an org-member status (review finding #10). Phase 2 adds `users.platform_role` (`user` | `admin`, default `user`). The first admins come from `AUTHLYN_BOOTSTRAP_ADMIN_EMAILS`: at startup, verified users with a listed email are promoted. After that, only an existing platform admin can change it.
+Platform admins are marked by `users.platform_role` (`user` | `admin`, default `user`), added ahead of the rest of Phase 2 so the admin console could be used (api-endpoints.md section 6.2). It is separate from the `admin` org-member status. The first admins come from `AUTHLYN_BOOTSTRAP_ADMIN_EMAILS`: at startup, verified users with a listed email are promoted. After that, only an existing platform admin can change it.
 
 ## 9. Resource-server rules (how APIs check tokens)
 

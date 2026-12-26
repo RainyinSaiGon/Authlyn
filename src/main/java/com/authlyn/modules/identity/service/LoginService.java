@@ -59,7 +59,7 @@ public class LoginService {
     }
 
     @Transactional
-    public LoginResponse login(LoginRequest request) {
+    public LoginResponse login(LoginRequest request, String userAgent) {
         String normalizedEmail = request.email().toLowerCase(Locale.ROOT).strip();
 
         UserEntity user = userRepository.findByEmail(normalizedEmail)
@@ -82,6 +82,7 @@ public class LoginService {
         SessionEntity session = new SessionEntity();
         session.setId(UUID.randomUUID());
         session.setUserId(user.getId());
+        session.setUserAgent(userAgent);
         session.setCreatedAt(now);
         session.setLastSeenAt(now);
         session.setExpiresAt(now.plus(Duration.ofDays(properties.getRefreshTokenDays())));
@@ -97,7 +98,8 @@ public class LoginService {
         refreshToken.setExpiresAt(now.plus(Duration.ofDays(properties.getRefreshTokenDays())));
         refreshTokenRepository.save(refreshToken);
 
-        String accessToken = jwtTokenService.issueAccessToken(user.getId(), session.getId());
+        String accessToken = jwtTokenService.issueAccessToken(
+                user.getId(), session.getId(), user.getPlatformRole().accessTokenScopes());
         Instant expiresAt = session.getExpiresAt();
 
         return new LoginResponse(user.getId(), session.getId(), accessToken, rawToken, expiresAt);

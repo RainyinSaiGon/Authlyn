@@ -11,10 +11,12 @@ import org.springframework.web.server.ResponseStatusException;
 
 import com.authlyn.modules.identity.domain.RefreshTokenEntity;
 import com.authlyn.modules.identity.domain.SessionEntity;
+import com.authlyn.modules.identity.domain.UserEntity;
 import com.authlyn.modules.identity.dto.RefreshRequest;
 import com.authlyn.modules.identity.dto.RefreshResponse;
 import com.authlyn.modules.identity.repository.RefreshTokenJpaRepository;
 import com.authlyn.modules.identity.repository.SessionJpaRepository;
+import com.authlyn.modules.identity.repository.UserJpaRepository;
 import com.authlyn.shared.security.TokenUtil;
 import com.authlyn.shared.security.jwt.AuthlynJwtProperties;
 import com.authlyn.shared.security.jwt.JwtTokenService;
@@ -29,6 +31,7 @@ public class RefreshService {
 
     private final RefreshTokenJpaRepository refreshTokenRepository;
     private final SessionJpaRepository sessionRepository;
+    private final UserJpaRepository userRepository;
     private final JwtTokenService jwtTokenService;
     private final AuthlynJwtProperties properties;
     private final RedisSessionStateService redisSessionStateService;
@@ -37,12 +40,14 @@ public class RefreshService {
 
     public RefreshService(RefreshTokenJpaRepository refreshTokenRepository,
                           SessionJpaRepository sessionRepository,
+                          UserJpaRepository userRepository,
                           JwtTokenService jwtTokenService,
                           AuthlynJwtProperties properties,
                           RedisSessionStateService redisSessionStateService,
                           MeterRegistry meterRegistry) {
         this.refreshTokenRepository = refreshTokenRepository;
         this.sessionRepository = sessionRepository;
+        this.userRepository = userRepository;
         this.jwtTokenService = jwtTokenService;
         this.properties = properties;
         this.redisSessionStateService = redisSessionStateService;
@@ -54,7 +59,8 @@ public class RefreshService {
                 .register(meterRegistry);
     }
 
-    @Transactional
+    // The 401 thrown on reuse must not undo the revocations written just before it.
+    @Transactional(noRollbackFor = ResponseStatusException.class)
     public RefreshResponse rotate(RefreshRequest request) {
         Timer.Sample sample = Timer.start();
         try {
@@ -103,6 +109,10 @@ public class RefreshService {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Session revoked");
         }
 
+        UserEntity user = userRepository.findById(token.getUserId())
+                .filter(u -> u.getDeletedAt() == null)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User not found"));
+
         // Issue successor token atomically with marking the old one consumed.
         String newRawToken = TokenUtil.generateOpaqueToken();
         RefreshTokenEntity newToken = new RefreshTokenEntity();
@@ -120,7 +130,8 @@ public class RefreshService {
         session.setLastSeenAt(now);
         sessionRepository.save(session);
 
-        String accessToken = jwtTokenService.issueAccessToken(token.getUserId(), token.getSessionId());
+        String accessToken = jwtTokenService.issueAccessToken(
+                token.getUserId(), token.getSessionId(), user.getPlatformRole().accessTokenScopes());
         Instant accessTokenExpiresAt = now.plus(Duration.ofMinutes(properties.getAccessTokenMinutes()));
 
         return new RefreshResponse(accessToken, newRawToken, accessTokenExpiresAt);

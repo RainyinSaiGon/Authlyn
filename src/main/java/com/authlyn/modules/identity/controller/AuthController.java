@@ -2,11 +2,13 @@ package com.authlyn.modules.identity.controller;
 
 import java.util.UUID;
 
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
@@ -55,13 +57,15 @@ public class AuthController {
 
     @PostMapping("/api/public/auth/signup")
     @ResponseStatus(HttpStatus.CREATED)
-    public SignupResponse signup(@Valid @RequestBody SignupRequest request) {
-        return signupService.signup(request);
+    public SignupResponse signup(@Valid @RequestBody SignupRequest request,
+                                 @RequestHeader(value = HttpHeaders.USER_AGENT, required = false) String userAgent) {
+        return signupService.signup(request, userAgent);
     }
 
     @PostMapping("/api/public/auth/login")
-    public LoginResponse login(@Valid @RequestBody LoginRequest request) {
-        return loginService.login(request);
+    public LoginResponse login(@Valid @RequestBody LoginRequest request,
+                               @RequestHeader(value = HttpHeaders.USER_AGENT, required = false) String userAgent) {
+        return loginService.login(request, userAgent);
     }
 
     /** Exchanges the one-time code from the social-login redirect for tokens. */
