@@ -7,7 +7,8 @@ import { test, expect } from './support/fixtures';
  * (Colour contrast still comes back "incomplete" here because of the gradient background;
  * see CLAUDE.md, Frontend Accessibility.)
  */
-const PAGES = ['/auth/sign-in', '/auth/sign-up', '/auth/forgot-password', '/auth/reset-password?token=t'];
+const PAGES = ['/auth/sign-in', '/auth/sign-up', '/auth/forgot-password', '/auth/reset-password?token=t',
+  '/oauth/error?error=invalid_request'];
 
 for (const path of PAGES) {
   test(`${path} has no WCAG 2.2 A/AA violations in a real browser`, async ({ page, backend }) => {

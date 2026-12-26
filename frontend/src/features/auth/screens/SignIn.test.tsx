@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
@@ -6,9 +6,15 @@ import { SignIn } from './SignIn';
 import { server } from '@/test/msw/server';
 import { ACCESS_TOKEN_KEY, REFRESH_TOKEN_KEY, SESSION_ID_KEY } from '@/features/auth/session';
 
-function renderSignIn(state?: { from?: string }) {
+const resume = vi.hoisted(() => vi.fn());
+vi.mock('@/features/auth/oauthFlow', async (original) => ({
+  ...(await original<typeof import('@/features/auth/oauthFlow')>()),
+  resumeOAuthRequest: resume,
+}));
+
+function renderSignIn(state?: { from?: string }, search = '') {
   return render(
-    <MemoryRouter initialEntries={[{ pathname: '/auth/sign-in', state }]}>
+    <MemoryRouter initialEntries={[{ pathname: '/auth/sign-in', search, state }]}>
       <Routes>
         <Route path="/auth/sign-in" element={<SignIn />} />
         <Route path="/account/profile" element={<p>Profile page</p>} />
@@ -67,6 +73,45 @@ describe('SignIn', () => {
     renderSignIn({ from: '/account/sessions' });
     await fillAndSubmit();
     expect(await screen.findByText('Sessions page')).toBeInTheDocument();
+  });
+
+  describe('on the way to another application', () => {
+    const OAUTH_REQUEST = 'client_id=acme-web&redirect_uri=https%3A%2F%2Facme.example%2Fcb&scope=openid+email';
+    const search = `?flow=oauth&request=${encodeURIComponent(OAUTH_REQUEST)}`;
+    beforeEach(() => resume.mockClear());
+
+    it('signs the browser in and goes back to the request, without keeping tokens', async () => {
+      let body: unknown;
+      server.use(
+        http.post('*/api/public/auth/browser-session', async ({ request }) => {
+          body = await request.json();
+          return new HttpResponse(null, { status: 204 });
+        })
+      );
+      renderSignIn(undefined, search);
+
+      await fillAndSubmit();
+
+      await waitFor(() => expect(resume).toHaveBeenCalledWith(OAUTH_REQUEST));
+      expect(body).toEqual({ email: 'maya.tran@pagoda.dev', password: 'Correct-horse-1' });
+      expect(localStorage.getItem(ACCESS_TOKEN_KEY)).toBeNull();
+    });
+
+    it('stays on the page when the password is wrong', async () => {
+      server.use(http.post('*/api/public/auth/browser-session', () => new HttpResponse(null, { status: 401 })));
+      renderSignIn(undefined, search);
+      await fillAndSubmit();
+      expect(await screen.findByRole('alert')).toHaveTextContent('Email or password is incorrect.');
+      expect(resume).not.toHaveBeenCalled();
+    });
+
+    it('takes the request along to sign-up', () => {
+      renderSignIn(undefined, search);
+      const signUp = new URL(screen.getByRole('link', { name: /create one/i }).getAttribute('href')!, 'http://x');
+      expect(signUp.pathname).toBe('/auth/sign-up');
+      expect(signUp.searchParams.get('flow')).toBe('oauth');
+      expect(signUp.searchParams.get('request')).toBe(OAUTH_REQUEST);
+    });
   });
 
   it('ignores a return path that points off-site', async () => {

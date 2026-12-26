@@ -16,7 +16,7 @@ export function Applications() {
   return (
     <AdminShell active="apps" crumbs={['Admin console', 'Applications']} title="Applications" actions={newApplication}>
       <p className="mt-0 mb-[18px] text-fg-3 text-[13px]">
-        The applications that may use Authlyn for sign-in. They can be registered now; signing in through them isn't built yet.
+        The applications that may use Authlyn for sign-in.
       </p>
       {error !== undefined && <LoadError error={error} what="the applications" onRetry={reload} />}
       <div aria-busy={loading}>

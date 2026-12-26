@@ -1,5 +1,6 @@
 package com.authlyn.modules.identity.domain;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -41,6 +42,30 @@ public class SessionEntity {
     @Column(name = "revoke_reason")
     private String revokeReason;
 
+    @Column(name = "sign_in_method", updatable = false)
+    private SignInMethod signInMethod;
+
+    @Column(name = "browser_token_hash", unique = true, updatable = false)
+    private String browserTokenHash;
+
+    /** A new session that starts now. */
+    public static SessionEntity start(UUID userId, String userAgent, SignInMethod signInMethod, Duration lifetime) {
+        Instant now = Instant.now();
+        SessionEntity session = new SessionEntity();
+        session.setId(UUID.randomUUID());
+        session.setUserId(userId);
+        session.setUserAgent(userAgent);
+        session.setCreatedAt(now);
+        session.setLastSeenAt(now);
+        session.setExpiresAt(now.plus(lifetime));
+        session.signInMethod = signInMethod;
+        return session;
+    }
+
+    public boolean isActive() {
+        return revokedAt == null && expiresAt != null && expiresAt.isAfter(Instant.now());
+    }
+
     public UUID getId() { return id; }
     public void setId(UUID id) { this.id = id; }
 
@@ -72,4 +97,11 @@ public class SessionEntity {
 
     public String getRevokeReason() { return revokeReason; }
     public void setRevokeReason(String revokeReason) { this.revokeReason = revokeReason; }
+
+    /** Null for sessions started before it was recorded. */
+    public SignInMethod getSignInMethod() { return signInMethod; }
+
+    /** SHA-256 of the cookie that signs the browser in to other applications; null for most sessions. */
+    public String getBrowserTokenHash() { return browserTokenHash; }
+    public void setBrowserTokenHash(String browserTokenHash) { this.browserTokenHash = browserTokenHash; }
 }

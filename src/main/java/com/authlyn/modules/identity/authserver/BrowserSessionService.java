@@ -1,0 +1,81 @@
+package com.authlyn.modules.identity.authserver;
+
+import java.time.Duration;
+import java.util.Arrays;
+import java.util.Optional;
+import java.util.UUID;
+
+import jakarta.servlet.http.Cookie;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.ResponseCookie;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.authlyn.modules.identity.domain.SessionEntity;
+import com.authlyn.modules.identity.domain.SignInMethod;
+import com.authlyn.modules.identity.dto.LoginRequest;
+import com.authlyn.modules.identity.repository.SessionJpaRepository;
+import com.authlyn.modules.identity.service.LoginService;
+import com.authlyn.modules.identity.service.LogoutService;
+import com.authlyn.shared.security.TokenUtil;
+import com.authlyn.shared.security.jwt.AuthlynJwtProperties;
+
+/**
+ * The browser's own sign-in at the authorization server, kept in the {@code AUTHLYN_AS} cookie. Behind it is a
+ * normal session, so signing out of that session anywhere ends it, and every token issued from it.
+ */
+@Service
+public class BrowserSessionService {
+
+    static final String COOKIE = "AUTHLYN_AS";
+
+    private final SessionJpaRepository sessions;
+    private final LoginService loginService;
+    private final LogoutService logoutService;
+    private final AuthlynJwtProperties properties;
+
+    public BrowserSessionService(SessionJpaRepository sessions, LoginService loginService,
+                                 LogoutService logoutService, AuthlynJwtProperties properties) {
+        this.sessions = sessions;
+        this.loginService = loginService;
+        this.logoutService = logoutService;
+        this.properties = properties;
+    }
+
+    public void signIn(LoginRequest credentials, HttpServletRequest request, HttpServletResponse response) {
+        start(loginService.authenticate(credentials).getId(), SignInMethod.PASSWORD, request, response);
+    }
+
+    /** Signs the browser in as a user who has already proved who they are. */
+    public void start(UUID userId, SignInMethod signInMethod, HttpServletRequest request, HttpServletResponse response) {
+        SessionEntity session = SessionEntity.start(userId, request.getHeader(HttpHeaders.USER_AGENT), signInMethod,
+                Duration.ofDays(properties.getRefreshTokenDays()));
+        // The cookie is a secret of its own, because applications can read the session id in their tokens.
+        String token = TokenUtil.generateOpaqueToken();
+        session.setBrowserTokenHash(TokenUtil.sha256Hex(token));
+        sessions.save(session);
+        response.addHeader(HttpHeaders.SET_COOKIE, cookie(token).build().toString());
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<SessionEntity> current(HttpServletRequest request) {
+        return Arrays.stream(Optional.ofNullable(request.getCookies()).orElse(new Cookie[0]))
+                .filter(cookie -> COOKIE.equals(cookie.getName()))
+                .findFirst()
+                .flatMap(cookie -> sessions.findByBrowserTokenHash(TokenUtil.sha256Hex(cookie.getValue())))
+                .filter(SessionEntity::isActive);
+    }
+
+    public void signOut(HttpServletRequest request, HttpServletResponse response) {
+        current(request).ifPresent(session -> logoutService.revokeOwn(session.getUserId(), session.getId()));
+        response.addHeader(HttpHeaders.SET_COOKIE, cookie("").maxAge(0).build().toString());
+    }
+
+    /** Without a lifetime, so the browser drops it when it closes. */
+    private static ResponseCookie.ResponseCookieBuilder cookie(String value) {
+        return ResponseCookie.from(COOKIE, value).httpOnly(true).secure(true).sameSite("Lax").path("/");
+    }
+}

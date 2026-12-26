@@ -13,6 +13,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import com.authlyn.modules.identity.domain.RefreshTokenEntity;
 import com.authlyn.modules.identity.domain.SessionEntity;
+import com.authlyn.modules.identity.domain.SignInMethod;
 import com.authlyn.modules.identity.domain.UserEntity;
 import com.authlyn.modules.identity.dto.SignupRequest;
 import com.authlyn.modules.identity.dto.SignupResponse;
@@ -69,13 +70,8 @@ public class SignupService {
         user.setUpdatedAt(now);
         userRepository.save(user);
 
-        SessionEntity session = new SessionEntity();
-        session.setId(UUID.randomUUID());
-        session.setUserId(user.getId());
-        session.setUserAgent(userAgent);
-        session.setCreatedAt(now);
-        session.setLastSeenAt(now);
-        session.setExpiresAt(now.plus(Duration.ofDays(properties.getRefreshTokenDays())));
+        SessionEntity session = SessionEntity.start(user.getId(), userAgent, SignInMethod.PASSWORD,
+                Duration.ofDays(properties.getRefreshTokenDays()));
         sessionRepository.save(session);
 
         String rawToken = TokenUtil.generateOpaqueToken();

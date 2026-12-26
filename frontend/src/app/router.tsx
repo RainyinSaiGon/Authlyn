@@ -10,6 +10,9 @@ import { PasskeyEnroll }   from '@/features/auth/screens/PasskeyEnroll';
 import { SSORedirect }     from '@/features/auth/screens/SSORedirect';
 import { OAuthCallback }   from '@/features/auth/screens/OAuthCallback';
 
+import { Consent }         from '@/features/auth/screens/Consent';
+import { OAuthError }      from '@/features/auth/screens/OAuthError';
+
 import { Landing }  from '@/features/marketing/screens/Landing';
 import { Pricing }  from '@/features/marketing/screens/Pricing';
 import { Docs }     from '@/features/marketing/screens/Docs';
@@ -66,6 +69,8 @@ export const routes: RouteObject[] = [
   { path: '/auth/passkey-enroll',  element: <PasskeyEnroll /> },
   { path: '/auth/sso',             element: <SSORedirect /> },
   { path: '/oauth/callback',       element: <OAuthCallback /> },
+  { path: '/oauth/consent',        element: <Consent /> },
+  { path: '/oauth/error',          element: <OAuthError /> },
 
   // Account (gated)
   { path: '/account/profile',  element: <RequireAuth><Profile /></RequireAuth> },

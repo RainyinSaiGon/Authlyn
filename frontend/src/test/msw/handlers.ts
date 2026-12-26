@@ -3,7 +3,7 @@ import type {
   AdminAuditEvent, AdminOrganization, AdminPage, AdminRole, AdminSession, AdminStats, AdminUserDetail, AdminUserSummary, JwkSet,
   OAuthClient, RegisterOAuthClientRequest, UpdateOAuthClientRequest,
 } from '@/shared/types/admin';
-import type { AccountSession, CurrentUser, SecurityEvent, LoginResponse, RefreshResponse, SignupResponse } from '@/shared/types/auth';
+import type { AccountSession, ConsentDetails, CurrentUser, SecurityEvent, LoginResponse, RefreshResponse, SignupResponse } from '@/shared/types/auth';
 
 /** Fake backend for tests: happy paths for every identity and admin console endpoint. Override per test with `server.use`. */
 
@@ -23,6 +23,16 @@ export const loginResponse: LoginResponse = {
   accessToken: 'access-1',
   refreshToken: 'refresh-1',
   expiresAt: '2026-11-14T00:15:00Z',
+};
+
+export const consentDetails: ConsentDetails = {
+  client: { clientId: 'acme-web', name: 'Acme', logoUri: null, homepageUri: 'https://acme.example' },
+  signedInAs: testUser.email,
+  requestedScopes: [
+    { scope: 'openid', description: 'Know which Authlyn account is yours' },
+    { scope: 'email', description: 'See your email address' },
+  ],
+  previouslyGrantedScopes: ['openid'],
 };
 
 export const signupResponse: SignupResponse = {
@@ -138,6 +148,8 @@ export const handlers = [
   http.post('*/api/public/auth/refresh', () => HttpResponse.json(refreshResponse)),
   http.post('*/api/public/auth/password-reset/request', () => new HttpResponse(null, { status: 204 })),
   http.post('*/api/public/auth/password-reset/confirm', () => new HttpResponse(null, { status: 204 })),
+  http.post('*/api/public/auth/browser-session', () => new HttpResponse(null, { status: 204 })),
+  http.get('*/api/public/oauth/consent-details', () => HttpResponse.json(consentDetails)),
   http.post('*/api/public/auth/oauth/exchange', () => HttpResponse.json(loginResponse)),
   http.get('*/api/me', () => HttpResponse.json(testUser)),
   http.patch('*/api/me/profile', async ({ request }) => {

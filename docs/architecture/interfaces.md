@@ -562,7 +562,7 @@ interface ProfileApiClient {
 | Shared contracts | Backend platform | Baseline defined | 00-01 |
 | Identity contracts | Identity module | Baseline defined | 00-01 / 01-01+ |
 | Federation contracts | Identity + enterprise | Planned baseline | 00-01 |
-| Authorization server contracts (§3.4) | Identity module | `OAuthClientService` implemented; the rest is contract only | 03-02 (Phase 2) |
+| Authorization server contracts (§3.4) | Identity module | `OAuthClientService` implemented; scopes, consent, browser sessions and claims are implemented in `modules.identity.authserver` with other class names; listing and withdrawing consent, the deny list and `setRole` are contract only | 03-02 (Phase 2) |
 | Organization contracts | Organization module | Planned baseline | 00-01 |
 | Platform contracts | Platform module | Planned baseline | 00-01 |
 | Frontend client contracts | Frontend + backend | Baseline defined | 00-01 |

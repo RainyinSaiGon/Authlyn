@@ -7,9 +7,11 @@ import { Button } from '@/components/ui/Button';
 import { FormTextField } from '@/components/form/FormTextField';
 import type { ReturnToState } from '@/components/auth/RequireAuth';
 import { authApi } from '@/features/auth/api/authApi';
+import { oauthApi } from '@/features/auth/api/oauthApi';
 import { socialLoginUrl } from '@/features/auth/api/socialLogin';
 import { FormAlert } from '@/features/auth/components/FormAlert';
 import { authErrorMessage, safeReturnPath } from '@/features/auth/errors';
+import { resumeOAuthRequest, useOAuthRequest, withOAuthRequest } from '@/features/auth/oauthFlow';
 import { signInSchema, type SignInValues } from '@/features/auth/schemas';
 import { saveSession } from '@/features/auth/session';
 
@@ -17,6 +19,7 @@ export function SignIn() {
   const navigate = useNavigate();
   const location = useLocation();
   const returnTo = (location.state as ReturnToState | null)?.from;
+  const oauthRequest = useOAuthRequest();
   const [formError, setFormError] = useState<string | null>(null);
 
   const {
@@ -31,6 +34,11 @@ export function SignIn() {
   const onSubmit = async (values: SignInValues) => {
     setFormError(null);
     try {
+      if (oauthRequest) {
+        await oauthApi.startBrowserSession(values);
+        resumeOAuthRequest(oauthRequest);
+        return;
+      }
       saveSession(await authApi.login(values));
       navigate(safeReturnPath(returnTo), { replace: true });
     } catch (error) {
@@ -42,6 +50,9 @@ export function SignIn() {
   return (
     <AuthShell head="Sign in" centered>
       <form noValidate onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-5" aria-label="Sign in">
+        {oauthRequest && (
+          <p className="m-0 text-[13px] text-fg-2 text-center">You will then go back to the application you came from.</p>
+        )}
         {formError && <FormAlert>{formError}</FormAlert>}
         <FormTextField control={control} name="email" label="Email" type="email" autoComplete="username" mono />
         <FormTextField
@@ -65,12 +76,12 @@ export function SignIn() {
 
       <div className="flex items-center gap-2">
         <Button variant="ghost" size="sm" icon="passkey" className="flex-1 justify-center">Passkey</Button>
-        <Button variant="ghost" size="sm" icon="google" className="flex-1 justify-center" onClick={() => window.location.assign(socialLoginUrl('google'))}>Google</Button>
-        <Button variant="ghost" size="sm" icon="github" className="flex-1 justify-center" onClick={() => window.location.assign(socialLoginUrl('github'))}>GitHub</Button>
+        <Button variant="ghost" size="sm" icon="google" className="flex-1 justify-center" onClick={() => window.location.assign(socialLoginUrl('google', oauthRequest))}>Google</Button>
+        <Button variant="ghost" size="sm" icon="github" className="flex-1 justify-center" onClick={() => window.location.assign(socialLoginUrl('github', oauthRequest))}>GitHub</Button>
       </div>
 
       <p className="text-[12.5px] text-fg-3 text-center m-0">
-        No account? <Link to="/auth/sign-up" className="text-accent no-underline">Create one</Link>
+        No account? <Link to={withOAuthRequest('/auth/sign-up', oauthRequest)} className="text-accent no-underline">Create one</Link>
       </p>
     </AuthShell>
   );

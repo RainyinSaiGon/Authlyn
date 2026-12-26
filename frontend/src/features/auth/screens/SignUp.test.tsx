@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
@@ -6,9 +6,15 @@ import { SignUp, AFTER_SIGN_UP_PATH } from './SignUp';
 import { server } from '@/test/msw/server';
 import { ACCESS_TOKEN_KEY } from '@/features/auth/session';
 
-function renderSignUp() {
+const resume = vi.hoisted(() => vi.fn());
+vi.mock('@/features/auth/oauthFlow', async (original) => ({
+  ...(await original<typeof import('@/features/auth/oauthFlow')>()),
+  resumeOAuthRequest: resume,
+}));
+
+function renderSignUp(url = '/auth/sign-up') {
   return render(
-    <MemoryRouter initialEntries={['/auth/sign-up']}>
+    <MemoryRouter initialEntries={[url]}>
       <Routes>
         <Route path="/auth/sign-up" element={<SignUp />} />
         <Route path={AFTER_SIGN_UP_PATH} element={<p>Verify email page</p>} />
@@ -31,6 +37,15 @@ describe('SignUp', () => {
     expect(screen.getByRole('link', { name: /terms/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /privacy/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /sign in/i })).toBeInTheDocument();
+  });
+
+  it('goes on to the application the user came from', async () => {
+    const user = userEvent.setup();
+    renderSignUp('/auth/sign-up?flow=oauth&request=client_id%3Dacme-web');
+    await user.type(screen.getByLabelText(/email/i), 'new@pagoda.dev');
+    await user.type(passwordInput(), 'Correct-horse-1');
+    await user.click(screen.getByRole('button', { name: /create account/i }));
+    await waitFor(() => expect(resume).toHaveBeenCalledWith('client_id=acme-web'));
   });
 
   it('ticks off password rules as the user types', async () => {

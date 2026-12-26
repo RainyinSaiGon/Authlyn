@@ -1,6 +1,6 @@
 # OIDC Authorization Server (Phase 2)
 
-Status: **contract; only the client registry (api-endpoints.md §7.12), the access token claims except `amr` and `org_id` (§7.1) and the `aud` and scope checks (§9) are implemented**. This page fixes the design for Phase 2 before the code is written. The HTTP surface is in [api-endpoints.md §7](./api-endpoints.md#7-oauth-21--openid-connect-authorization-server-phase-2), service ports in [interfaces.md §3.4](./interfaces.md), and planned tables in [database.md §7](./database.md).
+Status: **signing users in to other applications works** (code flow with PKCE, refresh, consent, ID token, UserInfo, discovery; package `modules.identity.authserver`), as do the client registry and the `aud` and scope checks (§9). **Not built yet:** client credentials, revocation and the `jti` deny list, introspection, logout, `org_id`, `amr` on first-party tokens, withdrawing consent (UC-25) and several signing keys (§10). This page is the design for all of Phase 2. The HTTP surface is in [api-endpoints.md §7](./api-endpoints.md#7-oauth-21--openid-connect-authorization-server-phase-2), service ports in [interfaces.md §3.4](./interfaces.md), and tables in [database.md §1](./database.md).
 
 ## 1. Goal
 
@@ -22,7 +22,7 @@ These answer the open questions in the platform review and bound everything belo
 
 ## 3. Build approach
 
-- Use **Spring Authorization Server** (the `spring-boot-starter-security-oauth2-authorization-server` that ships with Spring Boot 4; so far only the `spring-security-oauth2-authorization-server` library is on the classpath, so none of its endpoints are switched on) inside the existing Authlyn deployable. Do not hand-roll protocol code.
+- Use **Spring Authorization Server** (the `spring-security-oauth2-authorization-server` library, switched on by `AuthorizationServerConfig` and not by the Spring Boot starter, so only the endpoints listed there exist) inside the existing Authlyn deployable. Do not hand-roll protocol code.
 - Keep Authlyn's own users, sessions, password hashing, social login and refresh-reuse detection. Spring Authorization Server provides the protocol endpoints; Authlyn plugs in through its extension points (`RegisteredClientRepository`, `OAuth2AuthorizationService`, `OAuth2AuthorizationConsentService`, `OAuth2TokenCustomizer`, and a custom authentication provider backed by `users`).
 - Use the default endpoint paths of Spring Authorization Server (`/oauth2/*`, `/userinfo`, `/connect/logout`), except the JWK set, which stays at `/.well-known/jwks.json`.
 - The existing first-party endpoints under `/api/public/auth/*` stay as they are in Phase 2. Moving the Authlyn frontend onto the code flow behind a backend-for-frontend is a later step.
@@ -45,20 +45,22 @@ These answer the open questions in the platform review and bound everything belo
 
 `/oauth2/authorize` runs in the user's browser and needs to know who is signed in, so the authorization server keeps its own session cookie, separate from the bearer tokens the SPA uses.
 
-1. A client sends the browser to `GET /oauth2/authorize`. With no session, Authlyn saves the request and redirects to the frontend at `/auth/sign-in?flow=oauth`.
+1. A client sends the browser to `GET /oauth2/authorize`. With no session, Authlyn redirects to the frontend at `/auth/sign-in?flow=oauth&request=...`. The request travels in the URL, so nothing is stored for visitors who never sign in.
 2. The sign-in screen calls `POST /api/public/auth/browser-session` with email and password, or uses social login. Either way Authlyn creates a normal `sessions` row and sets the `AUTHLYN_AS` cookie (`HttpOnly`, `Secure`, `SameSite=Lax`, path `/`) holding a reference to that session.
 3. The frontend sends the browser back to `/oauth2/authorize`, which now sees the session and continues to consent.
 
 Rules:
 
-- The sign-in UI and the authorization server must be served from **one origin** in production (one reverse proxy in front of both). In development the Vite server proxies `/oauth2`, `/userinfo`, `/connect` and `/.well-known` to the backend, so the cookie is set and read on the same host.
+- The sign-in UI and the authorization server must be served from **one origin** in production (one reverse proxy in front of both). In development the Vite server proxies `/oauth2`, `/userinfo` and `/.well-known` to the backend, so the cookie is set and read on the same host.
 - The cookie session **is** an Authlyn session: revoking that session (logout, logout-all, admin revoke, password reset) ends it and invalidates everything issued from it.
+- The cookie is `Secure`. Chrome and Firefox accept that on `http://localhost`; Safari does not, so use another browser in development.
 - Social login that started from an OAuth flow sets the cookie and resumes the saved authorization request instead of redirecting to `/oauth/callback`.
 
 ## 6. Consent
 
 - Spring Authorization Server redirects to the frontend consent page `/oauth/consent` with `client_id`, `scope` and `state`. The page reads display data from `GET /api/public/oauth/consent-details` and submits the user's choice back to `POST /oauth2/authorize`.
-- Consent is remembered per user and client. A later request for the same or fewer scopes skips the screen; a request for new scopes shows only the new ones.
+- Whatever serves the frontend in production must forbid framing it (`Content-Security-Policy: frame-ancestors 'none'`), so that no other site can trick a user into pressing Allow.
+- Consent is remembered per user and client. A later request for the same or fewer scopes skips the screen; a request for new scopes shows all of them and marks the ones already allowed. `prompt=consent` always shows the screen. Declining keeps earlier consent but gives the client nothing.
 - Clients marked `firstParty` skip consent entirely. Only platform admins can set that flag.
 - Users can list and withdraw consent (UC-25). Withdrawing revokes the client's refresh tokens for that user.
 
@@ -84,7 +86,7 @@ Applies to **every** access token Authlyn issues, including the first-party `/ap
 
 ### 7.2 ID token
 
-Issued when `openid` is granted. `aud` = client id; includes `nonce` (when sent), `auth_time`, `sid`, `amr`, and `email` / `email_verified` / `name` / `picture` only for the scopes that allow them.
+Issued when `openid` is granted. `aud` = client id; includes `nonce` (when sent), `auth_time`, `sid`, `amr`, and `email` / `email_verified` / `name` only for the scopes that allow them.
 
 ### 7.3 Other tokens
 
@@ -93,12 +95,17 @@ Issued when `openid` is granted. `aud` = client id; includes `nonce` (when sent)
 | Authorization code | opaque, single use, bound to client + redirect URI + PKCE challenge | 5 minutes |
 | Refresh token | opaque, stored hashed, rotated | 30 days (`authlyn.jwt.refresh-token-days`), never past the parent session |
 
+Known limits:
+
+- Exchanging one code or refresh token twice **at the same moment** is prevented inside one backend instance. Running several instances needs a database lock first.
+- When a reused code or refresh token ends an authorization, an access token already handed out keeps working at APIs until it expires (15 minutes at most), until the `jti` deny list exists. Ending the session stops it at once at Authlyn's own API.
+
 ## 8. Scopes
 
 | Scope | Grants | Who can get it |
 | --- | --- | --- |
 | `openid` | ID token and `/userinfo` | any client |
-| `profile` | `name`, `picture`, `locale`, `zoneinfo` | any client |
+| `profile` | `name` (Authlyn stores no picture, locale or time zone) | any client |
 | `email` | `email`, `email_verified` | any client |
 | `offline_access` | a refresh token | clients allowed `refresh_token` |
 | `orgs:read` | read the user's organizations, members and roles | any client |

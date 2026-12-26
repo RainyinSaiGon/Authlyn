@@ -6,9 +6,11 @@ import { AuthShell } from '@/components/layout/AuthShell';
 import { Button } from '@/components/ui/Button';
 import { FormTextField } from '@/components/form/FormTextField';
 import { authApi } from '@/features/auth/api/authApi';
+import { oauthApi } from '@/features/auth/api/oauthApi';
 import { FormAlert } from '@/features/auth/components/FormAlert';
 import { PasswordRules } from '@/features/auth/components/PasswordRules';
 import { authErrorMessage, hasStatus } from '@/features/auth/errors';
+import { resumeOAuthRequest, useOAuthRequest, withOAuthRequest } from '@/features/auth/oauthFlow';
 import { signUpSchema, type SignUpValues } from '@/features/auth/schemas';
 import { saveSession } from '@/features/auth/session';
 
@@ -16,6 +18,7 @@ export const AFTER_SIGN_UP_PATH = '/auth/verify-email';
 
 export function SignUp() {
   const navigate = useNavigate();
+  const oauthRequest = useOAuthRequest();
   const [formError, setFormError] = useState<string | null>(null);
 
   const {
@@ -33,6 +36,11 @@ export function SignUp() {
     setFormError(null);
     try {
       saveSession(await authApi.signup({ email, password, displayName: displayName || undefined }));
+      if (oauthRequest) {
+        await oauthApi.startBrowserSession({ email, password });
+        resumeOAuthRequest(oauthRequest);
+        return;
+      }
       navigate(AFTER_SIGN_UP_PATH, { replace: true });
     } catch (error) {
       if (hasStatus(error, 409)) {
@@ -72,7 +80,7 @@ export function SignUp() {
       </Button>
 
       <p className="text-[12.5px] text-fg-3 text-center m-0">
-        Already registered? <Link to="/auth/sign-in" className="text-accent no-underline">Sign in</Link>
+        Already registered? <Link to={withOAuthRequest('/auth/sign-in', oauthRequest)} className="text-accent no-underline">Sign in</Link>
       </p>
     </AuthShell>
   );
