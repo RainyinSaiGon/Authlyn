@@ -3,6 +3,7 @@ package com.authlyn.modules.identity.service;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
@@ -20,6 +21,7 @@ import com.authlyn.modules.identity.dto.SignupResponse;
 import com.authlyn.modules.identity.repository.RefreshTokenJpaRepository;
 import com.authlyn.modules.identity.repository.SessionJpaRepository;
 import com.authlyn.modules.identity.repository.UserJpaRepository;
+import com.authlyn.modules.platform.service.AuditLogService;
 import com.authlyn.shared.security.TokenUtil;
 import com.authlyn.shared.security.jwt.AuthlynJwtProperties;
 import com.authlyn.shared.security.jwt.JwtTokenService;
@@ -33,6 +35,7 @@ public class SignupService {
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenService jwtTokenService;
     private final EmailVerificationService emailVerificationService;
+    private final AuditLogService auditLogService;
     private final AuthlynJwtProperties properties;
 
     public SignupService(UserJpaRepository userRepository,
@@ -41,6 +44,7 @@ public class SignupService {
                          PasswordEncoder passwordEncoder,
                          JwtTokenService jwtTokenService,
                          EmailVerificationService emailVerificationService,
+                         AuditLogService auditLogService,
                          AuthlynJwtProperties properties) {
         this.userRepository = userRepository;
         this.sessionRepository = sessionRepository;
@@ -48,6 +52,7 @@ public class SignupService {
         this.passwordEncoder = passwordEncoder;
         this.jwtTokenService = jwtTokenService;
         this.emailVerificationService = emailVerificationService;
+        this.auditLogService = auditLogService;
         this.properties = properties;
     }
 
@@ -69,6 +74,7 @@ public class SignupService {
         user.setCreatedAt(now);
         user.setUpdatedAt(now);
         userRepository.save(user);
+        auditLogService.record(user.getId(), user.getId(), "user.created", Map.of("method", "password"));
 
         SessionEntity session = SessionEntity.start(user.getId(), userAgent, SignInMethod.PASSWORD,
                 Duration.ofDays(properties.getRefreshTokenDays()));

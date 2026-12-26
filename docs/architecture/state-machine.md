@@ -178,7 +178,8 @@ For task `00-01`, sessions and refresh tokens are specified in detail as impleme
 ## 5. Additional State Machines (Planned)
 
 - Invites: `PENDING -> ACCEPTED | EXPIRED | REVOKED`
-- Webhook deliveries: `PENDING -> RETRYING -> DELIVERED | FAILED -> DEAD_LETTERED`
+
+Webhook deliveries are built: `pending -> delivered | failed`. A failed attempt stays `pending` until the last one; sending again goes back to `pending`.
 
 Two-step sign-in is built: `PENDING` (a row without `confirmed_at`) `-> ACTIVE` (confirmed with a code) `->` row deleted. Asking for a new QR code replaces a `PENDING` row; it is refused while `ACTIVE`.
 

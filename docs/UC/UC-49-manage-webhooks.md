@@ -1,5 +1,7 @@
 # [Use Case] Register and Manage Webhook Endpoints
 
+> **What differs in what is built:** there is no signing secret, because events are signed with the keys behind `/.well-known/jwks.json`. No test is sent until the admin asks for one. A webhook that keeps failing is not paused by itself, and no alert is sent. The contract is section 6A.11 of `api-endpoints.md`.
+
 ## Actors
 
 - Primary: Platform Admin / Developer
@@ -44,5 +46,5 @@
 
 ## Related APIs/Tasks
 
-- APIs: `GET /api/admin/webhooks`, `POST /api/admin/webhooks`, `GET /api/admin/webhooks/:id/deliveries`, `POST /api/admin/webhooks/deliveries/:deliveryId/resend`
+- APIs: `GET /api/admin/webhooks`, `POST /api/admin/webhooks`, `GET /api/admin/webhooks/{webhookId}/deliveries`, `POST /api/admin/webhooks/{webhookId}/deliveries/{deliveryId}/resend`
 - Tasks: [05-02](../tasks/05-02-webhooks-introspection-and-observability.md)

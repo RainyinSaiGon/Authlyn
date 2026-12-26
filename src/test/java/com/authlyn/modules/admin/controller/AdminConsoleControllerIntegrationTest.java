@@ -398,7 +398,8 @@ class AdminConsoleControllerIntegrationTest {
         mockMvc.perform(as(token, get("/api/admin/audit-log")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[*].eventType", contains("role.revoked", "role.assigned", "role.created",
-                        "organization.member_added", "organization.created")))
+                        "organization.member_added", "organization.created",
+                        "user.created", "user.created", "user.created")))
                 .andExpect(jsonPath("$.items[1].actor.email").value("owner@example.com"))
                 .andExpect(jsonPath("$.items[1].target.email").value("maya@example.com"))
                 .andExpect(jsonPath("$.items[1].organization.name").value("Acme"))
@@ -407,7 +408,7 @@ class AdminConsoleControllerIntegrationTest {
         mockMvc.perform(as(token, get("/api/admin/audit-log").param("event", "role.created")))
                 .andExpect(jsonPath("$.totalItems").value(1));
         mockMvc.perform(as(token, get("/api/admin/audit-log").param("q", "MAYA@")))
-                .andExpect(jsonPath("$.totalItems").value(3));
+                .andExpect(jsonPath("$.totalItems").value(4));
         mockMvc.perform(as(token, get("/api/admin/audit-log").param("q", "maya_")))
                 .andExpect(jsonPath("$.totalItems").value(0));
     }

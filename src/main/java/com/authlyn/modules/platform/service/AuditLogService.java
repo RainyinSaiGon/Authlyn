@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -17,19 +18,21 @@ import com.authlyn.modules.platform.repository.AuditLogJpaRepository;
 public class AuditLogService {
 
     private final AuditLogJpaRepository auditLogRepository;
+    private final ApplicationEventPublisher events;
 
-    public AuditLogService(AuditLogJpaRepository auditLogRepository) {
+    public AuditLogService(AuditLogJpaRepository auditLogRepository, ApplicationEventPublisher events) {
         this.auditLogRepository = auditLogRepository;
+        this.events = events;
     }
 
     /**
      * Records an event in the caller's transaction, so the action and its audit row commit or
      * fail together. Event types are listed in api-endpoints.md section 6A.8. The actor or target
-     * may be null. Never put secrets or tokens in {@code details}.
+     * may be null. Never put secrets or tokens in {@code details}: webhooks send them to other systems.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void record(UUID actorUserId, UUID targetUserId, String eventType, Map<String, String> details) {
-        auditLogRepository.save(new AuditLogEntity(null, actorUserId, targetUserId, eventType, details));
+        save(new AuditLogEntity(null, actorUserId, targetUserId, eventType, details));
     }
 
     /** The newest events of these types about one user. */
@@ -43,6 +46,12 @@ public class AuditLogService {
     @Transactional(propagation = Propagation.MANDATORY)
     public void recordInOrganization(UUID orgId, UUID actorUserId, UUID targetUserId, String eventType,
                                      Map<String, String> details) {
-        auditLogRepository.save(new AuditLogEntity(orgId, actorUserId, targetUserId, eventType, details));
+        save(new AuditLogEntity(orgId, actorUserId, targetUserId, eventType, details));
+    }
+
+    /** Listeners run in the same transaction. */
+    private void save(AuditLogEntity event) {
+        auditLogRepository.save(event);
+        events.publishEvent(event);
     }
 }

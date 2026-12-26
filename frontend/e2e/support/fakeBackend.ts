@@ -35,6 +35,7 @@ export class FakeBackend {
   private authorizeRequests = new Map<string, URLSearchParams>(); // consent state -> request
   private allowedApps = new Map<string, { scopes: string[]; grantedAt: string }>(); // `userId clientId`
   private challenges = new Map<string, string>(); // mfaToken -> userId
+  private webhooks: { id: string; deliveries: { id: string; status: string }[] }[] = [];
   private apiKeys: { id: string; userId: string }[] = [];
   private counter = 0;
 
@@ -388,6 +389,7 @@ export class FakeBackend {
         return { ...k, email, displayName };
       })));
     }
+    if (path.startsWith('/api/admin/webhooks')) return this.handleWebhooks(route, path.split('/').slice(4));
     if (key === 'GET /api/admin/settings') {
       return json(route, 200, {
         issuer: 'https://auth.pagoda.dev', frontendUrl: 'https://pagoda.dev', allowedOrigins: ['https://pagoda.dev'],
@@ -467,6 +469,37 @@ export class FakeBackend {
     }
     if (method === 'PATCH') Object.assign(client, body);
     return json(route, 200, client);
+  }
+
+  /** Deliveries arrive at once: tests sent here never fail. */
+  private handleWebhooks(route: Route, [id, action]: (string | undefined)[]): Promise<void> {
+    const method = route.request().method();
+    const body = route.request().postDataJSON() as object | null;
+    const shown = ({ deliveries, ...webhook }: (typeof this.webhooks)[number]) => (
+      { ...webhook, lastStatus: deliveries[0]?.status ?? null }
+    );
+    if (!id) {
+      if (method === 'GET') return json(route, 200, this.webhooks.map(shown));
+      const webhook = { ...body, id: `webhook-${++this.counter}`, createdAt: CREATED_AT, deliveries: [] };
+      this.webhooks.push(webhook);
+      return json(route, 201, shown(webhook));
+    }
+    const webhook = this.webhooks.find((w) => w.id === id);
+    if (!webhook) return status(route, 404);
+    if (action === 'test') {
+      webhook.deliveries.unshift(Object.assign({ id: `delivery-${++this.counter}`, status: 'delivered' }, {
+        eventType: 'webhook.test', payload: {}, attempts: 1, responseStatus: 202, error: null,
+        createdAt: CREATED_AT, nextAttemptAt: null, deliveredAt: CREATED_AT,
+      }));
+      return status(route, 202);
+    }
+    if (action === 'deliveries' && method === 'GET') {
+      const items = webhook.deliveries;
+      return json(route, 200, { items, page: 0, size: 20, totalItems: items.length, totalPages: 1 });
+    }
+    if (method === 'PUT') return json(route, 200, shown(Object.assign(webhook, body)));
+    this.webhooks = this.webhooks.filter((w) => w !== webhook);
+    return status(route, 204);
   }
 
   private activeSessionsOf(userId: string): Session[] {

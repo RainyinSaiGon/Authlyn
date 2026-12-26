@@ -112,6 +112,10 @@ authlyn:
     # false: no email is sent (NoopMailService).
     enabled: ${AUTHLYN_MAIL_ENABLED:false}
     from: ${AUTHLYN_MAIL_FROM:Authlyn <no-reply@localhost>}
+  webhooks:
+    # true also allows http and addresses in the private network. For local development, or when only trusted people
+    # are platform admins and events go to internal services.
+    allow-private-addresses: ${AUTHLYN_WEBHOOKS_ALLOW_PRIVATE_ADDRESSES:false}
   feature-flags:
     source: ${AUTHLYN_FEATURE_FLAG_SOURCE:local}
   web:

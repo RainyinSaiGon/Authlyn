@@ -20,24 +20,24 @@ Implement the rest of Phase 5: webhook delivery, token introspection, and observ
 
 ### Backend
 
-- [ ] Add webhook signer and delivery worker
-- [ ] Add retry and backoff behavior
-- [ ] Add token introspection endpoint
+- [x] Add webhook signer and delivery worker
+- [x] Add retry and backoff behavior
+- [x] Add token introspection endpoint
 - [ ] Improve structured logging and metrics surfaces
 
 ### Tests
 
-- [ ] Webhook signing tests
-- [ ] Delivery retry tests
-- [ ] Introspection tests
+- [x] Webhook signing tests
+- [x] Delivery retry tests
+- [x] Introspection tests
 - [ ] Observability contract tests
 
 ---
 
 ## Completion Criteria
 
-- [ ] Webhook delivery works with retries
-- [ ] Introspection endpoint works
+- [x] Webhook delivery works with retries
+- [x] Introspection endpoint works
 - [ ] Metrics and structured logs are improved
 
 ---

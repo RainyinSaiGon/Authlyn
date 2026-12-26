@@ -75,6 +75,35 @@ export type AdminSettings = {
   emailVerificationTokenHours: number;
 };
 
+/** `GET /api/admin/webhooks` (§6A.11). */
+export type Webhook = WebhookRequest & {
+  id: string;
+  createdAt: string;
+  /** Of its newest delivery; null when there is none. */
+  lastStatus: WebhookDelivery['status'] | null;
+};
+
+export type WebhookRequest = {
+  url: string;
+  /** Groups of event types, such as `user.*`. */
+  events: string[];
+  enabled: boolean;
+};
+
+export type WebhookDelivery = {
+  id: string;
+  eventType: string;
+  payload: Record<string, unknown>;
+  status: 'pending' | 'delivered' | 'failed';
+  attempts: number;
+  /** What the receiver answered at the last attempt, or `error` when there was no answer. */
+  responseStatus: number | null;
+  error: string | null;
+  createdAt: string;
+  nextAttemptAt: string | null;
+  deliveredAt: string | null;
+};
+
 /** `GET /api/admin/users/{userId}` (§6A.3). */
 export type AdminUserDetail = AdminUserSummary & {
   signInMethods: string[];

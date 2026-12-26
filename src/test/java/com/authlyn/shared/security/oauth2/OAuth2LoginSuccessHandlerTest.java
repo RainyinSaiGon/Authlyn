@@ -27,6 +27,7 @@ import com.authlyn.modules.identity.repository.IdentityJpaRepository;
 import com.authlyn.modules.identity.repository.SessionJpaRepository;
 import com.authlyn.modules.identity.repository.UserJpaRepository;
 import com.authlyn.modules.identity.service.OAuthLoginCodeService;
+import com.authlyn.modules.platform.service.AuditLogService;
 import com.authlyn.shared.security.jwt.AuthlynJwtProperties;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -61,7 +62,8 @@ class OAuth2LoginSuccessHandlerTest {
         loginCodeService = mock(OAuthLoginCodeService.class);
         browserSessionService = mock(BrowserSessionService.class);
         handler = new OAuth2LoginSuccessHandler(userRepository, identityRepository, sessionRepository,
-                loginCodeService, browserSessionService, mfaChallenges, new AuthlynJwtProperties(), REDIRECT);
+                loginCodeService, browserSessionService, mfaChallenges, mock(AuditLogService.class),
+                new AuthlynJwtProperties(), REDIRECT);
 
         when(identityRepository.findByProviderAndProviderUserId(any(), any())).thenReturn(Optional.empty());
         when(userRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));

@@ -15,6 +15,7 @@ import com.authlyn.modules.identity.dto.SignupResponse;
 import com.authlyn.modules.identity.repository.RefreshTokenJpaRepository;
 import com.authlyn.modules.identity.repository.SessionJpaRepository;
 import com.authlyn.modules.identity.repository.UserJpaRepository;
+import com.authlyn.modules.platform.service.AuditLogService;
 import com.authlyn.shared.security.jwt.AuthlynJwtProperties;
 import com.authlyn.shared.security.jwt.JwtTokenService;
 
@@ -48,7 +49,7 @@ class SignupServiceTest {
 
         service = new SignupService(userRepository, sessionRepository, refreshTokenRepository,
                 new BCryptPasswordEncoder(4), jwtTokenService,
-                mock(EmailVerificationService.class), new AuthlynJwtProperties());
+                mock(EmailVerificationService.class), mock(AuditLogService.class), new AuthlynJwtProperties());
     }
 
     @Test

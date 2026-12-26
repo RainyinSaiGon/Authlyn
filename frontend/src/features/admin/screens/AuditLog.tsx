@@ -18,8 +18,8 @@ const EVENT_TYPES = [
   'session.admin_revoked', 'session.refresh_reuse_detected', 'session.revoked',
   'api_key.created', 'api_key.revoked', 'api_key.admin_revoked',
   'mfa.totp_enrolled', 'mfa.totp_removed', 'mfa.admin_removed', 'mfa.recovery_code_used', 'mfa.recovery_codes_replaced',
-  'user.email_verified', 'user.password_changed', 'user.password_reset', 'user.platform_admin_granted',
-  'user.profile_updated',
+  'user.created', 'user.email_verified', 'user.password_changed', 'user.password_reset', 'user.platform_admin_granted',
+  'user.profile_updated', 'webhook.created', 'webhook.updated', 'webhook.deleted',
 ];
 
 export function AuditLog() {

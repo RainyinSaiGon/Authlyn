@@ -1,6 +1,6 @@
 import { http, HttpResponse } from 'msw';
 import type {
-  AdminApiKey, AdminAuditEvent, AdminOrganization, AdminPage, AdminRole, AdminSession, AdminSettings, AdminStats, AdminUserDetail, AdminUserSummary, JwkSet,
+  AdminApiKey, AdminAuditEvent, AdminOrganization, AdminPage, AdminRole, AdminSession, AdminSettings, AdminStats, AdminUserDetail, AdminUserSummary, JwkSet, Webhook, WebhookDelivery,
   OAuthClient, RegisterOAuthClientRequest, UpdateOAuthClientRequest,
 } from '@/shared/types/admin';
 import type { AccountSession, AuthorizedApplication, ConsentDetails, ApiKey, CurrentUser, MfaStatus, SecurityEvent, LoginResponse, RefreshResponse, SignupResponse, TotpEnrollment } from '@/shared/types/auth';
@@ -63,6 +63,28 @@ export const adminSettings: AdminSettings = {
   emailFrom: 'Authlyn <no-reply@pagoda.dev>', temporarySigningKey: false, assistant: true,
   accessTokenMinutes: 15, refreshTokenDays: 30, passwordResetTokenMinutes: 60, emailVerificationTokenHours: 24,
 };
+
+export const webhooks: Webhook[] = [
+  {
+    id: 'webhook-1', url: 'https://crm.pagoda.dev/hooks', events: ['session.*', 'user.*'], enabled: true,
+    createdAt: '2026-12-26T04:00:00Z', lastStatus: 'failed',
+  },
+  {
+    id: 'webhook-2', url: 'https://audit.pagoda.dev/in', events: ['role.*'], enabled: false,
+    createdAt: '2026-12-26T04:00:00Z', lastStatus: null,
+  },
+];
+
+const delivery = {
+  payload: { userId: 'user-1', actorId: 'user-1', organizationId: null, details: { method: 'password' } },
+  createdAt: '2026-12-26T04:00:00Z', nextAttemptAt: null, deliveredAt: null, error: null, responseStatus: null,
+};
+
+export const webhookDeliveries: WebhookDelivery[] = [
+  { ...delivery, id: 'delivery-1', eventType: 'user.created', status: 'failed', attempts: 6, error: 'timeout' },
+  { ...delivery, id: 'delivery-2', eventType: 'user.password_changed', status: 'pending', attempts: 1, responseStatus: 503, nextAttemptAt: '2027-01-26T04:00:00Z' },
+  { ...delivery, id: 'delivery-3', eventType: 'session.revoked', status: 'delivered', attempts: 1, responseStatus: 202, deliveredAt: '2026-12-26T04:00:03Z' },
+];
 
 export const mfaOff: MfaStatus = { available: true, enabled: false, enabledAt: null, recoveryCodesLeft: 0 };
 export const mfaOn: MfaStatus = { available: true, enabled: true, enabledAt: '2026-12-26T04:00:00Z', recoveryCodesLeft: 8 };
@@ -225,6 +247,10 @@ export const handlers = [
   http.delete('*/api/admin/users/:id/mfa', () => new HttpResponse(null, { status: 204 })),
   http.get('*/api/admin/api-keys', () => HttpResponse.json(adminPage(adminApiKeys))),
   http.delete('*/api/admin/api-keys/:id', () => new HttpResponse(null, { status: 204 })),
+  http.get('*/api/admin/webhooks', () => HttpResponse.json(webhooks)),
+  http.get('*/api/admin/webhooks/:id/deliveries', ({ params }) => (
+    HttpResponse.json(adminPage(params.id === 'webhook-1' ? webhookDeliveries : []))
+  )),
   http.get('*/api/admin/settings', () => HttpResponse.json(adminSettings)),
   http.get('*/api/admin/sessions', () => HttpResponse.json(adminPage(adminSessions))),
   http.get('*/api/admin/organizations', () => HttpResponse.json(adminPage(adminOrganizations))),

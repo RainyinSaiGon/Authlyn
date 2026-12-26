@@ -10,6 +10,7 @@ import com.authlyn.modules.identity.repository.IdentityJpaRepository;
 import com.authlyn.modules.identity.repository.SessionJpaRepository;
 import com.authlyn.modules.identity.repository.UserJpaRepository;
 import com.authlyn.modules.identity.service.OAuthLoginCodeService;
+import com.authlyn.modules.platform.service.AuditLogService;
 import com.authlyn.shared.security.jwt.AuthlynJwtProperties;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -66,6 +67,7 @@ public class OAuth2LoginSuccessHandler implements AuthenticationSuccessHandler {
     private final OAuthLoginCodeService loginCodeService;
     private final BrowserSessionService browserSessionService;
     private final MfaChallengeService mfaChallenges;
+    private final AuditLogService auditLogService;
     private final AuthlynJwtProperties jwtProperties;
     private final String redirectUri;
 
@@ -76,6 +78,7 @@ public class OAuth2LoginSuccessHandler implements AuthenticationSuccessHandler {
             OAuthLoginCodeService loginCodeService,
             BrowserSessionService browserSessionService,
             MfaChallengeService mfaChallenges,
+            AuditLogService auditLogService,
             AuthlynJwtProperties jwtProperties,
             @Value("${authlyn.web.oauth2-redirect-uri:http://localhost:5173/oauth/callback}") String redirectUri) {
         this.userJpaRepository = userJpaRepository;
@@ -84,6 +87,7 @@ public class OAuth2LoginSuccessHandler implements AuthenticationSuccessHandler {
         this.loginCodeService = loginCodeService;
         this.browserSessionService = browserSessionService;
         this.mfaChallenges = mfaChallenges;
+        this.auditLogService = auditLogService;
         this.jwtProperties = jwtProperties;
         this.redirectUri = redirectUri;
     }
@@ -113,7 +117,7 @@ public class OAuth2LoginSuccessHandler implements AuthenticationSuccessHandler {
                 return;
             }
         } else {
-            Optional<UserEntity> linked = resolveUserForNewIdentity(providerEmail, providerEmailVerified);
+            Optional<UserEntity> linked = resolveUserForNewIdentity(provider, providerEmail, providerEmailVerified);
             if (linked.isEmpty()) {
                 redirectWithError(response, ERROR_ACCOUNT_LINK_REQUIRED);
                 return;
@@ -154,20 +158,20 @@ public class OAuth2LoginSuccessHandler implements AuthenticationSuccessHandler {
      * Returns the account a brand-new provider identity should attach to, or empty when the
      * login must be refused because it would silently link onto an account it cannot prove it owns.
      */
-    private Optional<UserEntity> resolveUserForNewIdentity(String providerEmail, boolean providerEmailVerified) {
+    private Optional<UserEntity> resolveUserForNewIdentity(String provider, String providerEmail, boolean providerEmailVerified) {
         if (!providerEmailVerified) {
             if (providerEmail != null
                     && userJpaRepository.findByEmail(providerEmail.toLowerCase(Locale.ROOT)).isPresent()) {
                 // Unverified email that matches an existing account: never link, never duplicate.
                 return Optional.empty();
             }
-            return Optional.of(createUser(null, false));
+            return Optional.of(createUser(provider, null, false));
         }
 
         String normalizedEmail = providerEmail.toLowerCase(Locale.ROOT);
         Optional<UserEntity> existing = userJpaRepository.findByEmail(normalizedEmail);
         if (existing.isEmpty()) {
-            return Optional.of(createUser(normalizedEmail, true));
+            return Optional.of(createUser(provider, normalizedEmail, true));
         }
 
         UserEntity account = existing.get();
@@ -218,7 +222,7 @@ public class OAuth2LoginSuccessHandler implements AuthenticationSuccessHandler {
         return false;
     }
 
-    private UserEntity createUser(String email, boolean emailVerified) {
+    private UserEntity createUser(String provider, String email, boolean emailVerified) {
         Instant now = Instant.now();
         UserEntity user = new UserEntity();
         user.setId(UUID.randomUUID());
@@ -226,7 +230,9 @@ public class OAuth2LoginSuccessHandler implements AuthenticationSuccessHandler {
         user.setEmailVerified(email != null && emailVerified);
         user.setCreatedAt(now);
         user.setUpdatedAt(now);
-        return userJpaRepository.save(user);
+        UserEntity saved = userJpaRepository.save(user);
+        auditLogService.record(user.getId(), user.getId(), "user.created", Map.of("method", provider));
+        return saved;
     }
 
     private void createIdentity(String provider, String providerUserId, String providerEmail, UUID userId) {

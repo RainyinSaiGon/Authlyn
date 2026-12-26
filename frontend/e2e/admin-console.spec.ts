@@ -57,6 +57,29 @@ test('an admin turns off two-step sign-in for a user who lost their phone', asyn
   await signIn(page, 'maya@pagoda.dev');
 });
 
+test('an admin adds a webhook, tests it, pauses it and deletes it', async ({ page, backend }) => {
+  backend.addUser('admin@pagoda.dev', PASSWORD, 'Ada Admin', true);
+  await signIn(page, 'admin@pagoda.dev');
+  await page.goto('/admin/webhooks');
+  await page.getByRole('button', { name: 'New webhook' }).click();
+  await page.getByLabel('Address').fill('https://crm.pagoda.dev/hooks');
+  await page.getByRole('button', { name: 'Save webhook' }).click();
+
+  await page.getByRole('button', { name: 'Send a test' }).click();
+  await expect(page.getByRole('list', { name: 'Deliveries' })).toContainText('webhook.test');
+  const results = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+    .analyze();
+  expect(results.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
+
+  await page.getByRole('button', { name: 'Pause…' }).click();
+  await page.getByRole('button', { name: 'Pause webhook' }).click();
+  await expect(page.getByRole('button', { name: 'Turn on' })).toBeVisible();
+  await page.getByRole('button', { name: 'Delete…' }).click();
+  await page.getByRole('button', { name: 'Delete webhook' }).click();
+  await expect(page.getByText('No webhooks yet')).toBeVisible();
+});
+
 test('an admin registers an application, saves its secret, disables it and deletes it', async ({ page, backend }) => {
   backend.addUser('admin@pagoda.dev', PASSWORD, 'Ada Admin', true);
   await signIn(page, 'admin@pagoda.dev');
@@ -94,7 +117,7 @@ test('an ordinary user is sent away from the admin console', async ({ page, back
 test('the connected admin pages have no WCAG 2.2 A/AA violations in a real browser', async ({ page, backend }) => {
   const admin = backend.addUser('admin@pagoda.dev', PASSWORD, 'Ada Admin', true);
   await signIn(page, admin.email);
-  for (const path of ['/admin', '/admin/users', `/admin/users/${admin.userId}`, '/admin/sessions', '/admin/keys', '/admin/settings',
+  for (const path of ['/admin', '/admin/users', `/admin/users/${admin.userId}`, '/admin/sessions', '/admin/keys', '/admin/settings', '/admin/webhooks',
     '/admin/orgs', '/admin/roles', '/admin/audit', '/admin/jwks', '/admin/apps', '/admin/new-app']) {
     await page.goto(path);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();

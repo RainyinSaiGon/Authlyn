@@ -2,6 +2,7 @@ import { authorizedRequest } from '@/features/auth/authorizedRequest';
 import type {
   AdminApiKey, AdminAuditEvent, AdminOrganization, AdminPage, AdminRole, AdminSession, AdminSettings, AdminStats, AdminUserDetail,
   AdminUserSummary, OAuthClient, PlatformRole, RegisteredOAuthClient, RegisterOAuthClientRequest, UpdateOAuthClientRequest,
+  Webhook, WebhookDelivery, WebhookRequest,
 } from '@/shared/types/admin';
 
 export const PAGE_SIZE = 20;
@@ -10,6 +11,8 @@ export type UserFilters = { q: string; role: PlatformRole | ''; page: number };
 export type AuditFilters = { q: string; event: string; page: number };
 
 const clientPath = (clientId: string) => `/api/admin/oauth/clients/${encodeURIComponent(clientId)}`;
+
+const webhookPath = (id: string) => `/api/admin/webhooks/${encodeURIComponent(id)}`;
 
 /** Admin console endpoints (api-endpoints.md §6A and §7.12). All need a token with the `admin` scope. */
 export const adminApi = {
@@ -53,6 +56,25 @@ export const adminApi = {
     if (event) params.set('event', event);
     return authorizedRequest<AdminPage<AdminAuditEvent>>(`/api/admin/audit-log?${params}`, { signal });
   },
+
+  webhooks: (signal?: AbortSignal) => authorizedRequest<Webhook[]>('/api/admin/webhooks', { signal }),
+
+  createWebhook: (body: WebhookRequest) =>
+    authorizedRequest<Webhook>('/api/admin/webhooks', { method: 'POST', body }),
+
+  updateWebhook: (id: string, body: WebhookRequest) =>
+    authorizedRequest<Webhook>(webhookPath(id), { method: 'PUT', body }),
+
+  deleteWebhook: (id: string) => authorizedRequest<void>(webhookPath(id), { method: 'DELETE' }),
+
+  /** Queues a `webhook.test` event. */
+  testWebhook: (id: string) => authorizedRequest<void>(`${webhookPath(id)}/test`, { method: 'POST' }),
+
+  webhookDeliveries: (id: string, page: number, signal?: AbortSignal) =>
+    authorizedRequest<AdminPage<WebhookDelivery>>(`${webhookPath(id)}/deliveries?page=${page}&size=${PAGE_SIZE}`, { signal }),
+
+  resendWebhookDelivery: (id: string, deliveryId: string) =>
+    authorizedRequest<void>(`${webhookPath(id)}/deliveries/${encodeURIComponent(deliveryId)}/resend`, { method: 'POST' }),
 
   settings: (signal?: AbortSignal) => authorizedRequest<AdminSettings>('/api/admin/settings', { signal }),
 

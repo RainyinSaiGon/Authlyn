@@ -5,11 +5,11 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { AdminShell } from '@/components/layout/AdminShell';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
-import { Modal } from '@/components/ui/Modal';
 import { StatusPill } from '@/components/ui/StatusPill';
 import { adminApi } from '@/features/admin/api/adminApi';
 import { applicationSchema, KINDS, kindOf, lines, signsUsersIn, type ApplicationValues } from '@/features/admin/applications';
 import { ApplicationFields } from '@/features/admin/components/ApplicationFields';
+import { ConfirmModal } from '@/features/admin/components/ConfirmModal';
 import { LoadError } from '@/features/admin/components/LoadError';
 import { NewSecret } from '@/features/admin/components/NewSecret';
 import { FormAlert } from '@/features/auth/components/FormAlert';
@@ -187,47 +187,7 @@ function Actions({ application, onChanged, onNewSecret }: {
           <Button variant="danger" size="sm" onClick={() => setOpen('delete')}>Delete…</Button>
         </div>
       </section>
-      {open && <ConfirmModal {...dialogs[open]} onClose={() => setOpen(null)} />}
+      {open && <ConfirmModal {...dialogs[open]} failureMessage={failureMessage} onClose={() => setOpen(null)} />}
     </>
-  );
-}
-
-function ConfirmModal({ title, subtitle, action, danger, run, onClose }: {
-  title: string;
-  subtitle: string;
-  action: string;
-  danger: boolean;
-  run: () => Promise<void>;
-  onClose: () => void;
-}) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-
-  const confirm = async () => {
-    setBusy(true);
-    setError('');
-    try {
-      await run();
-      onClose();
-    } catch (failure) {
-      setError(failureMessage(failure));
-      setBusy(false);
-    }
-  };
-
-  return (
-    <Modal
-      title={title}
-      subtitle={subtitle}
-      onClose={onClose}
-      actions={
-        <>
-          <Button variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
-          <Button variant={danger ? 'danger' : 'primary'} size="sm" disabled={busy} onClick={confirm}>{action}</Button>
-        </>
-      }
-    >
-      {error && <p role="alert" className="text-danger-soft text-[13px] m-0">{error}</p>}
-    </Modal>
   );
 }

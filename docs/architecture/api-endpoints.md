@@ -814,6 +814,7 @@ Out-of-range parameters return `400`.
 | `session.refresh_reuse_detected` | a used refresh token is replayed, which revokes the session; once per token | `sessionId` |
 | `oauth.refresh_reuse_detected` | an application's used refresh token is replayed, which ends that application's access | `clientId` |
 | `oauth.grant_revoked` | a user takes back what they allowed an application to do | `clientId` |
+| `user.created` | someone signs up | `method`: `password`, or the provider, such as `google` |
 | `user.password_changed` | a signed-in user changes their password | |
 | `user.password_reset` | a user sets a new password from a reset link | |
 | `user.profile_updated` | a user changes their display name | |
@@ -829,8 +830,9 @@ Out-of-range parameters return `400`.
 | `organization.member_added` | | |
 | `role.created`, `role.assigned`, `role.revoked` | | `role` (its key) |
 | `oauth_client.created`, `oauth_client.updated`, `oauth_client.enabled`, `oauth_client.disabled`, `oauth_client.secret_rotated`, `oauth_client.deleted` | an admin changes the client registry (section 7.12) | `clientId` |
+| `webhook.created`, `webhook.updated`, `webhook.deleted` | an admin changes the webhooks | `host` |
 
-Each row is written in the same transaction as the action. Sign-ins are not audited here; see sessions. CSV export and date filters (UC-46) are not built yet.
+Each row is written in the same transaction as the action, and so are its webhook deliveries (section 6A.11). Sign-ins are not audited here; see sessions. CSV export and date filters (UC-46) are not built yet.
 
 ### 6A.9 API Keys
 
@@ -854,6 +856,56 @@ Each row is written in the same transaction as the action. Sign-ins are not audi
 ```
 
 `emailFrom` is `null` when no email is sent. `temporarySigningKey` means no key is configured (local development): tokens stop working after a restart. `assistant` says whether section 6 has an API key.
+
+### 6A.11 Webhooks
+
+Tells other systems about events. Mapped to `WebhookController`.
+
+| Method/Path | Result |
+| --- | --- |
+| `GET /api/admin/webhooks` | `200`: all webhooks, oldest first |
+| `POST /api/admin/webhooks` | `201`: the new webhook. `409` when there are 20 already |
+| `PUT /api/admin/webhooks/{webhookId}` | `200`: the changed webhook. The body replaces all three fields |
+| `DELETE /api/admin/webhooks/{webhookId}` | `204`: deletes its deliveries too |
+| `POST /api/admin/webhooks/{webhookId}/test` | `202`: queues a `webhook.test` event. `409` when it is paused |
+| `GET /api/admin/webhooks/{webhookId}/deliveries?page=&size=` | `200`: newest first, of the last 30 days |
+| `POST /api/admin/webhooks/{webhookId}/deliveries/{deliveryId}/resend` | `202`: starts over with the same `id`. `409` while it is still on its way |
+
+```json
+{ "url": "https://crm.example.com/hooks", "events": ["user.*", "session.*"], "enabled": true }
+```
+
+- **Webhook:** the fields above plus `id`, `createdAt` and `lastStatus` (of its newest delivery, or `null`).
+- `events`: groups of the event types in section 6A.8: `user.*`, `session.*`, `mfa.*`, `api_key.*`, `organization.*`, `role.*`, `oauth.*`, `oauth_client.*`. New types in a group are included.
+- `url`: `https`, without a user name or fragment. `400` otherwise. An address in a private network is accepted here but refused when sending, because a name can change where it points.
+- `enabled: false` pauses it: nothing new is queued, and what was queued waits.
+
+```json
+{
+  "id": "uuid", "eventType": "user.created", "status": "pending", "attempts": 1, "responseStatus": 503, "error": null,
+  "payload": { "userId": "uuid", "actorId": "uuid", "organizationId": null, "details": { "method": "password" } },
+  "createdAt": "2026-12-26T04:00:00Z", "nextAttemptAt": "2026-12-26T04:01:00Z", "deliveredAt": null
+}
+```
+
+- `status`: `pending`, `delivered` or `failed`. `error` is `timeout`, `connection_failed`, `unknown_host`, `address_not_allowed` or `internal_error` when there was no answer. What the receiver answered is not kept, only its status.
+
+#### What a receiver gets
+
+A `POST` with `Content-Type: application/secevent+jwt`. The body is a Security Event Token ([RFC 8417](https://www.rfc-editor.org/rfc/rfc8417)), pushed as in [RFC 8935](https://www.rfc-editor.org/rfc/rfc8935): a JWT with `typ` `secevent+jwt`, signed with a key from `/.well-known/jwks.json`.
+
+```json
+{
+  "iss": "https://auth.example.com", "aud": ["https://crm.example.com/hooks"], "iat": 1798257603, "toe": 1798257600,
+  "jti": "the delivery's id",
+  "events": { "urn:authlyn:event:user.created": { "userId": "uuid", "actorId": "uuid", "organizationId": null, "details": {} } }
+}
+```
+
+- Check the signature, `typ`, `iss` and `aud`, then answer with any `2xx` within 10 seconds. Redirects are not followed.
+- An event can arrive more than once, and events can arrive out of order. `jti` is the same each time; `toe` is when it happened.
+- Anything but `2xx` is tried again after 1 minute, 5 minutes, 30 minutes, 2 hours and 12 hours, then the delivery has failed.
+- People appear as ids only, never with their email or name. `details` is what section 6A.8 lists for the event type.
 
 ---
 
@@ -1089,7 +1141,6 @@ The first four are **implemented**, except `amr` on first-party tokens.
 ### 8.1 Platform
 
 - Rotating an API key in one step
-- Webhook endpoint lifecycle and delivery inspection
 - Audit query and the remaining admin-only operations
 
 ### 8.2 Advanced IAM
