@@ -10,6 +10,7 @@ const PAGES = [
   '/auth/verify-email', '/auth/mfa', '/auth/passkey-enroll', '/auth/sso', '/oauth/callback',
   '/account/profile', '/account/security', '/account/sessions', '/account/apps', '/account/keys',
   '/admin', '/admin/users', '/admin/users/usr_1', '/admin/roles', '/admin/orgs', '/admin/apps',
+  '/admin/new-app', '/admin/apps/acme-web',
   '/admin/sessions', '/admin/audit', '/admin/settings', '/admin/keys', '/admin/webhooks',
   '/admin/jwks', '/admin/logs',
   '/onboarding', '/mobile/sign-in', '/mobile/mfa', '/mobile/passkey',

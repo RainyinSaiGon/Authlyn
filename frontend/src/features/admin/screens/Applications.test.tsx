@@ -1,35 +1,36 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
+import { http, HttpResponse } from 'msw';
 import { MemoryRouter } from 'react-router-dom';
+import { signInAsAdmin } from '@/test/adminToken';
+import { server } from '@/test/msw/server';
 import { Applications } from './Applications';
 
-function renderIt() {
-  return render(<MemoryRouter><Applications /></MemoryRouter>);
-}
+beforeEach(signInAsAdmin);
 
-test('renders page title', () => {
+const renderIt = () => render(<MemoryRouter><Applications /></MemoryRouter>);
+
+test('lists registered applications with their kind and status', async () => {
   renderIt();
-  expect(screen.getAllByText('Applications').length).toBeGreaterThanOrEqual(1);
+  const acme = await screen.findByRole('row', { name: /Acme/ });
+  expect(within(acme).getByRole('link', { name: 'Acme' })).toHaveAttribute('href', '/admin/apps/acme-web');
+  expect(within(acme).getByText('Browser or mobile app')).toBeInTheDocument();
+  expect(within(acme).getByText('https://acme.example/callback')).toBeInTheDocument();
+  expect(within(acme).getByText('Enabled')).toBeInTheDocument();
+  const job = screen.getByRole('row', { name: /Billing job/ });
+  expect(within(job).getByText('Service without users')).toBeInTheDocument();
+  expect(within(job).getByText('Disabled')).toBeInTheDocument();
+  expect(screen.queryByText('Sample data')).not.toBeInTheDocument();
 });
 
-test('renders app rows', () => {
+test('says when nothing is registered', async () => {
+  server.use(http.get('*/api/admin/oauth/clients', () => HttpResponse.json([])));
   renderIt();
-  expect(screen.getByText('Pagoda Web')).toBeInTheDocument();
-  expect(screen.getByText('Pagoda API')).toBeInTheDocument();
-  expect(screen.getByText('Pagoda iOS')).toBeInTheDocument();
+  expect(await screen.findByText('No applications yet')).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'New application' })).toBeInTheDocument();
 });
 
-test('renders grant types', () => {
+test('says when the list cannot be loaded', async () => {
+  server.use(http.get('*/api/admin/oauth/clients', () => new HttpResponse(null, { status: 503 })));
   renderIt();
-  expect(screen.getAllByText(/auth_code/i).length).toBeGreaterThan(0);
-  expect(screen.getAllByText(/client_credentials/i).length).toBeGreaterThan(0);
-});
-
-test('renders status pills', () => {
-  renderIt();
-  expect(screen.getAllByText('Live').length).toBeGreaterThan(0);
-});
-
-test('renders new application button', () => {
-  renderIt();
-  expect(screen.getByRole('button', { name: /New application/i })).toBeInTheDocument();
+  expect(await screen.findByRole('alert')).toHaveTextContent("We couldn't load the applications");
 });

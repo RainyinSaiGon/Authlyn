@@ -355,7 +355,8 @@ record UpdateOAuthClientCommand(
 )
 record OAuthClientView(ClientId clientId, String name, ClientType type, List<URI> redirectUris,
   List<URI> postLogoutRedirectUris, Set<String> grantTypes, Set<Scope> allowedScopes,
-  Set<String> audiences, boolean firstParty, boolean enabled, Instant createdAt)
+  Set<String> audiences, boolean firstParty, boolean enabled,
+  @Nullable URI logoUri, @Nullable URI homepageUri, Instant createdAt)
 record CreatedOAuthClient(OAuthClientView client, @Nullable String clientSecret)
 
 // Decides which requested scopes a user may actually receive.
@@ -561,7 +562,7 @@ interface ProfileApiClient {
 | Shared contracts | Backend platform | Baseline defined | 00-01 |
 | Identity contracts | Identity module | Baseline defined | 00-01 / 01-01+ |
 | Federation contracts | Identity + enterprise | Planned baseline | 00-01 |
-| Authorization server contracts (§3.4) | Identity module | Contract defined, not implemented | 03-02 (Phase 2) |
+| Authorization server contracts (§3.4) | Identity module | `OAuthClientService` implemented; the rest is contract only | 03-02 (Phase 2) |
 | Organization contracts | Organization module | Planned baseline | 00-01 |
 | Platform contracts | Platform module | Planned baseline | 00-01 |
 | Frontend client contracts | Frontend + backend | Baseline defined | 00-01 |

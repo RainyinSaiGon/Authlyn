@@ -11,6 +11,8 @@ import type { AdminAuditEvent } from '@/shared/types/admin';
 
 /** Every event type the backend records (api-endpoints.md §6A.8). */
 const EVENT_TYPES = [
+  'oauth_client.created', 'oauth_client.deleted', 'oauth_client.disabled', 'oauth_client.enabled',
+  'oauth_client.secret_rotated', 'oauth_client.updated',
   'organization.created', 'organization.member_added',
   'role.assigned', 'role.created', 'role.revoked',
   'session.admin_revoked', 'session.refresh_reuse_detected', 'session.revoked',

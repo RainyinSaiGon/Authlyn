@@ -1,69 +1,62 @@
+import { Link } from 'react-router-dom';
 import { AdminShell } from '@/components/layout/AdminShell';
-import { Button } from '@/components/ui/Button';
-import { Icon } from '@/components/ui/Icon';
+import { EmptyState } from '@/components/ui/EmptyState';
 import { StatusPill } from '@/components/ui/StatusPill';
+import { adminApi } from '@/features/admin/api/adminApi';
+import { KINDS, kindOf } from '@/features/admin/applications';
+import { LoadError } from '@/features/admin/components/LoadError';
+import { formatDateTime } from '@/shared/format';
+import { useResource } from '@/shared/hooks/useResource';
 
-interface App {
-  n: string;
-  t: string;
-  id: string;
-  grant: string;
-  cb: string;
-}
-
-const APPS: App[] = [
-  { n: 'Pagoda Web',      t: 'SPA · PKCE',       id: 'app_01HZ…w7', grant: 'auth_code + pkce',      cb: 'https://pagoda.dev/cb' },
-  { n: 'Pagoda API',      t: 'Resource server',  id: 'app_01HZ…x3', grant: 'client_credentials',    cb: '—' },
-  { n: 'Pagoda iOS',      t: 'Native',           id: 'app_01HZ…q8', grant: 'auth_code + pkce',      cb: 'pagoda://auth' },
-  { n: 'Analytics Cron',  t: 'Machine',          id: 'app_01HZ…k2', grant: 'client_credentials',    cb: '—' },
-];
+const newApplication = <Link to="/admin/new-app" className="btn btn-primary btn-sm">New application</Link>;
 
 export function Applications() {
+  const { data: applications, error, loading, reload } = useResource(adminApi.applications);
+
   return (
-    <AdminShell
-      active="apps"
-      sampleData
-      crumbs={['Admin console', 'Applications']}
-      title="Applications"
-      actions={<Button size="sm" icon="plus">New application</Button>}
-    >
-      <div className="glass overflow-hidden">
-        <table className="tbl">
-          <thead>
-            <tr>
-              <th>Application</th>
-              <th>Client ID</th>
-              <th>Grant</th>
-              <th>Callback</th>
-              <th>Status</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {APPS.map((a) => (
-              <tr key={a.n}>
-                <td>
-                  <div className="flex items-center gap-3">
-                    <div className="w-[32px] h-[32px] rounded-[9px] bg-white/[0.05] border border-border flex items-center justify-center shrink-0">
-                      <Icon name="app" size={14} />
-                    </div>
-                    <div>
-                      <div className="font-medium">{a.n}</div>
-                      <div className="text-fg-3 text-[12px] mt-[2px]">{a.t}</div>
-                    </div>
-                  </div>
-                </td>
-                <td><span className="font-mono text-[12px] text-accent-soft">{a.id}</span></td>
-                <td><span className="font-mono text-[12px]">{a.grant}</span></td>
-                <td className="font-mono text-fg-3 text-[12px]">{a.cb}</td>
-                <td><StatusPill tone="ok">Live</StatusPill></td>
-                <td className="text-right">
-                  <Icon name="dots" size={16} className="text-fg-3 cursor-pointer" />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+    <AdminShell active="apps" crumbs={['Admin console', 'Applications']} title="Applications" actions={newApplication}>
+      <p className="mt-0 mb-[18px] text-fg-3 text-[13px]">
+        The applications that may use Authlyn for sign-in. They can be registered now; signing in through them isn't built yet.
+      </p>
+      {error !== undefined && <LoadError error={error} what="the applications" onRetry={reload} />}
+      <div aria-busy={loading}>
+        {!applications && loading && <p className="text-fg-3 text-[13px]">Loading…</p>}
+        {applications?.length === 0 && (
+          <EmptyState title="No applications yet" body="Register the first one to get its client ID." />
+        )}
+        {applications && applications.length > 0 && (
+          <div className="glass overflow-x-auto">
+            <table className="tbl">
+              <thead>
+                <tr>
+                  <th>Application</th>
+                  <th>Client ID</th>
+                  <th>Redirects to</th>
+                  <th>Registered</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {applications.map((a) => (
+                  <tr key={a.clientId}>
+                    <td>
+                      <Link to={`/admin/apps/${a.clientId}`} className="font-medium text-inherit">{a.name}</Link>
+                      <div className="text-fg-3 text-[12px] mt-[2px]">{KINDS[kindOf(a)].label}</div>
+                    </td>
+                    <td className="font-mono text-[12px] text-accent-soft">{a.clientId}</td>
+                    <td className="font-mono text-fg-3 text-[12px] break-all">
+                      {a.redirectUris.length > 0 ? a.redirectUris.map((uri) => <div key={uri}>{uri}</div>) : 'None'}
+                    </td>
+                    <td className="font-mono text-fg-3 text-[12px]">{formatDateTime(a.createdAt)}</td>
+                    <td>
+                      <StatusPill tone={a.enabled ? 'ok' : 'warn'}>{a.enabled ? 'Enabled' : 'Disabled'}</StatusPill>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
     </AdminShell>
   );

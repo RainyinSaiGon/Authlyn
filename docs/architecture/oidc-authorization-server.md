@@ -1,6 +1,6 @@
 # OIDC Authorization Server (Phase 2)
 
-Status: **contract, not implemented**. This page fixes the design for Phase 2 before any code is written. The HTTP surface is in [api-endpoints.md §7](./api-endpoints.md#7-oauth-21--openid-connect-authorization-server-phase-2), service ports in [interfaces.md §3.4](./interfaces.md), and planned tables in [database.md §7](./database.md).
+Status: **contract; only the client registry (api-endpoints.md §7.12) is implemented**. This page fixes the design for Phase 2 before the code is written. The HTTP surface is in [api-endpoints.md §7](./api-endpoints.md#7-oauth-21--openid-connect-authorization-server-phase-2), service ports in [interfaces.md §3.4](./interfaces.md), and planned tables in [database.md §7](./database.md).
 
 ## 1. Goal
 
@@ -22,7 +22,7 @@ These answer the open questions in the platform review and bound everything belo
 
 ## 3. Build approach
 
-- Use **Spring Authorization Server** (the `spring-boot-starter-oauth2-authorization-server` that ships with Spring Boot 4) inside the existing Authlyn deployable. Do not hand-roll protocol code.
+- Use **Spring Authorization Server** (the `spring-boot-starter-security-oauth2-authorization-server` that ships with Spring Boot 4; so far only the `spring-security-oauth2-authorization-server` library is on the classpath, so none of its endpoints are switched on) inside the existing Authlyn deployable. Do not hand-roll protocol code.
 - Keep Authlyn's own users, sessions, password hashing, social login and refresh-reuse detection. Spring Authorization Server provides the protocol endpoints; Authlyn plugs in through its extension points (`RegisteredClientRepository`, `OAuth2AuthorizationService`, `OAuth2AuthorizationConsentService`, `OAuth2TokenCustomizer`, and a custom authentication provider backed by `users`).
 - Use the default endpoint paths of Spring Authorization Server (`/oauth2/*`, `/userinfo`, `/connect/logout`), except the JWK set, which stays at `/.well-known/jwks.json`.
 - The existing first-party endpoints under `/api/public/auth/*` stay as they are in Phase 2. Moving the Authlyn frontend onto the code flow behind a backend-for-frontend is a later step.

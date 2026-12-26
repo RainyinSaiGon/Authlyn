@@ -14,6 +14,7 @@ Migration SQL files remain the implementation source of truth. This document des
   - `src/main/resources/db/migration/V5__platform_role.sql`
   - `src/main/resources/db/migration/V6__email_verification_tokens.sql`
   - `src/main/resources/db/migration/V7__audit_logs_target_index.sql`
+  - `src/main/resources/db/migration/V8__oauth_clients.sql`
 - Target database: PostgreSQL 18+
 - Primary key strategy: `UUID` with `gen_random_uuid()`
 - Timestamp strategy: `TIMESTAMPTZ` in UTC
@@ -25,6 +26,8 @@ Migration SQL files remain the implementation source of truth. This document des
 | Table | Owning module | Primary purpose | Primary writers |
 | --- | --- | --- | --- |
 | `users` | `modules.identity` | Core account profile and auth identity root | signup/profile/identity services |
+| `oauth2_registered_client` | `modules.identity` | Applications that can use Authlyn for sign-in: Spring Authorization Server's standard table, with `client_id` unique and the URI and scope lists as `TEXT` | `OAuthClientService` |
+| `oauth_client_metadata` | `modules.identity` | What Spring's table has no column for: `first_party`, `enabled`, `audiences` (comma-separated), `logo_uri`, `homepage_uri`. `client_id` is the PK and an FK with cascade delete. The name, type and creation time come from Spring's table | `OAuthClientService` |
 | `sessions` | `modules.identity` | User login sessions and device context | login/refresh/logout services |
 | `refresh_tokens` | `modules.identity` | One-time refresh rotation chain | login/refresh/logout services |
 | `identities` | `modules.federation` (with identity integration) | External provider links (social/enterprise) | federation identity-link service |
@@ -158,14 +161,12 @@ Expected hot reads:
 
 ## 7. Next Additions (Planned)
 
-### 7.1 Phase 2: OAuth/OIDC authorization server (planned migration `V8`)
+### 7.1 Phase 2: OAuth/OIDC authorization server (planned migration `V9`)
 
-Design: [oidc-authorization-server.md](./oidc-authorization-server.md).
+Design: [oidc-authorization-server.md](./oidc-authorization-server.md). The client tables already exist (`V8`, section 1).
 
 | Table / change | Owning module | Purpose |
 | --- | --- | --- |
-| `oauth2_registered_client` | `modules.identity` | Spring Authorization Server's client table (standard schema): client id, hashed secret, auth methods, grant types, redirect URIs, scopes, client/token settings |
-| `oauth_client_metadata` | `modules.identity` | Authlyn fields Spring does not store: `client_id` (PK, FK to `oauth2_registered_client.client_id` with cascade delete), `name`, `type`, `first_party`, `enabled`, `audiences TEXT` (comma-separated, like Spring's own columns), `logo_uri`, `homepage_uri`, `created_at`, `updated_at` |
 | `oauth2_authorization` | `modules.identity` | Spring Authorization Server's authorization table (standard schema): codes, access/refresh/ID token metadata. Authlyn adds `user_id UUID` and `session_id UUID` (FK to `sessions`, cascade) so session revocation can find and revoke them |
 | `oauth2_authorization_consent` | `modules.identity` | Spring Authorization Server's consent table (standard schema), plus `granted_at TIMESTAMPTZ` |
 

@@ -1,6 +1,7 @@
 import { http, HttpResponse } from 'msw';
 import type {
   AdminAuditEvent, AdminOrganization, AdminPage, AdminRole, AdminSession, AdminStats, AdminUserDetail, AdminUserSummary, JwkSet,
+  OAuthClient, RegisterOAuthClientRequest, UpdateOAuthClientRequest,
 } from '@/shared/types/admin';
 import type { AccountSession, CurrentUser, SecurityEvent, LoginResponse, RefreshResponse, SignupResponse } from '@/shared/types/auth';
 
@@ -107,6 +108,22 @@ export const adminAuditEvents: AdminAuditEvent[] = [
   },
 ];
 
+export const oauthClients: OAuthClient[] = [
+  {
+    clientId: 'acme-web', name: 'Acme', type: 'public', redirectUris: ['https://acme.example/callback'],
+    postLogoutRedirectUris: [], grantTypes: ['authorization_code', 'refresh_token'], allowedScopes: ['email', 'openid'],
+    audiences: ['authlyn-api'], firstParty: false, enabled: true, logoUri: null, homepageUri: null,
+    createdAt: '2026-12-26T04:00:00Z',
+  },
+  {
+    clientId: 'billing-job', name: 'Billing job', type: 'confidential', redirectUris: [], postLogoutRedirectUris: [],
+    grantTypes: ['client_credentials'], allowedScopes: ['orgs:read'], audiences: ['authlyn-api'], firstParty: true,
+    enabled: false, logoUri: null, homepageUri: null, createdAt: '2026-12-25T04:00:00Z',
+  },
+];
+
+const oauthClient = (clientId: unknown) => oauthClients.find((c) => c.clientId === clientId);
+
 export const jwkSet: JwkSet = {
   keys: [{ kty: 'RSA', kid: 'authlyn-key-1', use: 'sig', alg: 'RS256', n: 'x'.repeat(342), e: 'AQAB' }],
 };
@@ -143,6 +160,20 @@ export const handlers = [
   http.get('*/api/admin/organizations', () => HttpResponse.json(adminPage(adminOrganizations))),
   http.get('*/api/admin/roles', () => HttpResponse.json(adminPage(adminRoles))),
   http.get('*/api/admin/audit-log', () => HttpResponse.json(adminPage(adminAuditEvents))),
+  http.get('*/api/admin/oauth/clients', () => HttpResponse.json(oauthClients)),
+  http.post('*/api/admin/oauth/clients', async ({ request }) => {
+    const body = await request.json() as RegisterOAuthClientRequest;
+    const client: OAuthClient = { ...body, enabled: true, logoUri: null, homepageUri: null, createdAt: '2026-12-26T05:00:00Z' };
+    return HttpResponse.json({ client, clientSecret: body.type === 'confidential' ? 'secret-1' : null }, { status: 201 });
+  }),
+  http.get('*/api/admin/oauth/clients/:id', ({ params }) => {
+    const client = oauthClient(params.id);
+    return client ? HttpResponse.json(client) : new HttpResponse(null, { status: 404 });
+  }),
+  http.patch('*/api/admin/oauth/clients/:id', async ({ params, request }) =>
+    HttpResponse.json({ ...oauthClient(params.id), ...await request.json() as UpdateOAuthClientRequest })),
+  http.post('*/api/admin/oauth/clients/:id/secret', () => HttpResponse.json({ clientSecret: 'secret-2' })),
+  http.delete('*/api/admin/oauth/clients/:id', () => new HttpResponse(null, { status: 204 })),
   http.get('*/.well-known/jwks.json', () => HttpResponse.json(jwkSet)),
   http.delete('*/api/admin/sessions/:id', () => new HttpResponse(null, { status: 204 })),
 ];

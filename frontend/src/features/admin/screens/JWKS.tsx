@@ -1,6 +1,5 @@
-import { useState } from 'react';
 import { AdminShell } from '@/components/layout/AdminShell';
-import { Button } from '@/components/ui/Button';
+import { CopyButton } from '@/components/ui/CopyButton';
 import { fetchJwks, jwksUrl } from '@/features/admin/api/jwksApi';
 import { LoadError } from '@/features/admin/components/LoadError';
 import { useResource } from '@/shared/hooks/useResource';
@@ -10,17 +9,7 @@ const keyBits = (modulus: string) => Math.floor((modulus.length * 3) / 4) * 8;
 
 export function JWKS() {
   const { data, error, loading, reload } = useResource(fetchJwks);
-  const [copyResult, setCopyResult] = useState('');
   const url = jwksUrl();
-
-  const copyUrl = async () => {
-    try {
-      await navigator.clipboard.writeText(url);
-      setCopyResult('Copied');
-    } catch {
-      setCopyResult("Couldn't copy. Select the address instead.");
-    }
-  };
 
   return (
     <AdminShell active="jwks" crumbs={['Admin console', 'JWKS']} title="JWKS">
@@ -45,8 +34,7 @@ export function JWKS() {
             <section className="glass p-[22px]">
               <div className="flex items-center gap-3 mb-[14px]">
                 <h2 className="m-0 mr-auto text-[14px] font-mono font-medium break-all">{url}</h2>
-                <span role="status" className="text-fg-3 text-[12.5px]">{copyResult}</span>
-                <Button variant="ghost" size="sm" onClick={copyUrl}>Copy URL</Button>
+                <CopyButton text={url}>Copy URL</CopyButton>
               </div>
               <pre className="codeblock text-[11.5px] whitespace-pre-wrap break-all leading-[1.65]">{JSON.stringify(data, null, 2)}</pre>
             </section>

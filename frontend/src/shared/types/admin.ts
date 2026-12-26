@@ -98,3 +98,35 @@ export type AdminAuditEvent = {
 export type JwkSet = {
   keys: { kid: string; kty: string; alg: string; use: string; n: string; e: string }[];
 };
+
+export type OAuthClientType = 'public' | 'confidential';
+
+/** An application that can use Authlyn for sign-in: `GET /api/admin/oauth/clients` (§7.12). */
+export type OAuthClient = {
+  clientId: string;
+  name: string;
+  type: OAuthClientType;
+  redirectUris: string[];
+  postLogoutRedirectUris: string[];
+  grantTypes: string[];
+  allowedScopes: string[];
+  audiences: string[];
+  /** Made by the owners of this Authlyn, so users aren't asked for consent. */
+  firstParty: boolean;
+  enabled: boolean;
+  logoUri: string | null;
+  homepageUri: string | null;
+  createdAt: string;
+};
+
+export type RegisterOAuthClientRequest = Pick<
+  OAuthClient,
+  'clientId' | 'name' | 'type' | 'redirectUris' | 'postLogoutRedirectUris' | 'grantTypes' | 'allowedScopes' | 'audiences' | 'firstParty'
+>;
+
+export type UpdateOAuthClientRequest = Partial<
+  Pick<OAuthClient, 'name' | 'redirectUris' | 'postLogoutRedirectUris' | 'allowedScopes' | 'enabled'>
+>;
+
+/** `clientSecret` is only ever sent here, and is `null` for a public client. */
+export type RegisteredOAuthClient = { client: OAuthClient; clientSecret: string | null };
