@@ -61,6 +61,13 @@ An attacker who intercepts a single refresh token cannot persist access:
 - Issuing a new reset request revokes any outstanding reset tokens for the same user.
 - The endpoint returns 204 unconditionally — no signal about whether the email exists (prevents account enumeration).
 - Successful reset revokes all active sessions and refresh tokens.
+- Emails are sent in the background, so response time does not show whether an account exists.
+
+### Email Verification Abuse
+
+- Confirming a link requires being signed in to the account it was sent for. The owner of an address cannot be tricked into verifying an account that someone else created with it. This matters because social login links to an existing account only when its email is verified.
+- Links are random, stored hashed, and expire after 24 hours.
+- Sending again is limited to one email per minute and five per day for each user.
 
 ---
 

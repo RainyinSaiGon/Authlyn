@@ -22,6 +22,8 @@ import com.authlyn.modules.identity.dto.RefreshRequest;
 import com.authlyn.modules.identity.dto.RefreshResponse;
 import com.authlyn.modules.identity.dto.SignupRequest;
 import com.authlyn.modules.identity.dto.SignupResponse;
+import com.authlyn.modules.identity.dto.VerifyEmailRequest;
+import com.authlyn.modules.identity.service.EmailVerificationService;
 import com.authlyn.modules.identity.service.LoginService;
 import com.authlyn.modules.identity.service.LogoutService;
 import com.authlyn.modules.identity.service.OAuthLoginCodeService;
@@ -40,19 +42,22 @@ public class AuthController {
     private final LogoutService logoutService;
     private final PasswordResetService passwordResetService;
     private final OAuthLoginCodeService oauthLoginCodeService;
+    private final EmailVerificationService emailVerificationService;
 
     public AuthController(SignupService signupService,
                           LoginService loginService,
                           RefreshService refreshService,
                           LogoutService logoutService,
                           PasswordResetService passwordResetService,
-                          OAuthLoginCodeService oauthLoginCodeService) {
+                          OAuthLoginCodeService oauthLoginCodeService,
+                          EmailVerificationService emailVerificationService) {
         this.signupService = signupService;
         this.loginService = loginService;
         this.refreshService = refreshService;
         this.logoutService = logoutService;
         this.passwordResetService = passwordResetService;
         this.oauthLoginCodeService = oauthLoginCodeService;
+        this.emailVerificationService = emailVerificationService;
     }
 
     @PostMapping("/api/public/auth/signup")
@@ -89,6 +94,18 @@ public class AuthController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void confirmPasswordReset(@Valid @RequestBody PasswordResetConfirmRequest request) {
         passwordResetService.confirmReset(request);
+    }
+
+    @PostMapping("/api/auth/verify-email")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void verifyEmail(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody VerifyEmailRequest request) {
+        emailVerificationService.verify(UUID.fromString(jwt.getSubject()), request.token());
+    }
+
+    @PostMapping("/api/auth/verify-email/resend")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void resendVerificationEmail(@AuthenticationPrincipal Jwt jwt) {
+        emailVerificationService.resend(UUID.fromString(jwt.getSubject()));
     }
 
     @PostMapping("/api/auth/logout")

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { Profile } from './Profile';
+import { testUser } from '@/test/msw/handlers';
 import { server } from '@/test/msw/server';
 
 beforeEach(() => {
@@ -30,6 +31,13 @@ describe('Profile', () => {
     expect(screen.getByRole('heading', { level: 1, name: /loading your profile/i })).toBeInTheDocument();
     expect(await screen.findByRole('heading', { level: 1, name: /maya tran/i })).toBeInTheDocument();
     expect(screen.getByText(/maya\.tran@pagoda\.dev — since 12 Mar 2024/)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Confirm your email' })).not.toBeInTheDocument();
+  });
+
+  it('links to email confirmation only while the email is unverified', async () => {
+    server.use(http.get('*/api/me', () => HttpResponse.json({ ...testUser, emailVerified: false })));
+    renderProfile();
+    expect(await screen.findByRole('link', { name: 'Confirm your email' })).toHaveAttribute('href', '/auth/verify-email');
   });
 
   it('shows an error when the profile cannot be loaded', async () => {

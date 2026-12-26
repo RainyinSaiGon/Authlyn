@@ -12,6 +12,7 @@ Migration SQL files remain the implementation source of truth. This document des
   - `src/main/resources/db/migration/V3__password_reset_tokens.sql`
   - `src/main/resources/db/migration/V4__chatbot_schema.sql`
   - `src/main/resources/db/migration/V5__platform_role.sql`
+  - `src/main/resources/db/migration/V6__email_verification_tokens.sql`
 - Target database: PostgreSQL 18+
 - Primary key strategy: `UUID` with `gen_random_uuid()`
 - Timestamp strategy: `TIMESTAMPTZ` in UTC
@@ -175,7 +176,7 @@ Rules:
 
 ### 7.2 Later
 
-- Verification tokens (email/phone verification flow hardening)
+- Phone verification tokens
 - MFA factors and recovery codes
 - WebAuthn credential registries
 - Billing, quotas, and usage tracking tables

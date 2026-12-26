@@ -13,5 +13,13 @@ services:
       timeout: 3s
       retries: 5
 
+  # Local inbox: catches every email the backend sends. Read them at http://localhost:8025
+  mailpit:
+    image: axllent/mailpit:v1.35
+    container_name: authlyn-mailpit
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+
 volumes:
   redis_data:

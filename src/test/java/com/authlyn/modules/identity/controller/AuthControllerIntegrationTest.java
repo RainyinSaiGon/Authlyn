@@ -30,6 +30,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 import static org.hamcrest.Matchers.notNullValue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -91,6 +92,7 @@ class AuthControllerIntegrationTest {
                                 new SignupRequest("signup201@example.com", "SecurePass1!", "Alice"))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.userId", notNullValue()))
+                .andExpect(jsonPath("$.sessionId", notNullValue()))
                 .andExpect(jsonPath("$.accessToken", notNullValue()))
                 .andExpect(jsonPath("$.refreshToken", notNullValue()));
     }
@@ -216,7 +218,7 @@ class AuthControllerIntegrationTest {
                 .andExpect(status().isNoContent());
 
         ArgumentCaptor<MailMessage> mailCaptor = ArgumentCaptor.forClass(MailMessage.class);
-        verify(mailService).send(mailCaptor.capture());
+        verify(mailService, atLeastOnce()).send(mailCaptor.capture()); // signup sent one too; getValue() is the last
         String resetToken = (String) mailCaptor.getValue().variables().get("resetToken");
 
         mockMvc.perform(post("/api/public/auth/password-reset/confirm")

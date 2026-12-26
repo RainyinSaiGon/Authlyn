@@ -22,7 +22,7 @@ sequenceDiagram
     Note over PRS: SHA-256(rawToken) = tokenHash
     PRS->>DB: INSERT password_reset_tokens (tokenHash, userId, issuedAt, expiresAt=now+60min)
     PRS->>Mail: send(to=user.email, subject, template="password-reset", {email, resetToken, expiresAt})
-    Note over Mail: NoopMailService — logs only, no real SMTP sent
+    Note over Mail: SmtpMailService sends after commit when AUTHLYN_MAIL_ENABLED=true
     Mail-->>PRS: void
     PRS-->>AC: void (always same response — no enumeration)
     AC-->>C: 204 No Content

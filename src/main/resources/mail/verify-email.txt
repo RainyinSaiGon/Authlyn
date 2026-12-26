@@ -1,0 +1,7 @@
+Confirm your email address for Authlyn by opening this link:
+
+{{frontendUrl}}/auth/verify-email?token={{token}}
+
+The link works for {{validHours}} hours. You may be asked to sign in first.
+
+If you didn't create an Authlyn account, ignore this email.
