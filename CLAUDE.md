@@ -72,6 +72,7 @@ New features belong in `modules.<domain>`. Cross-cutting concerns (security, con
 - **`RedisSessionStateService`** — stores session revocation markers in Redis
 - **`JwtTokenService`** — issues access tokens with session (`sid`) claims
 - **`PasswordResetService`** — issues one-time password reset tokens, emails the link, and revokes active sessions on confirmation
+- **`PasswordChangeService`** — changes a signed-in user's password, keeps the current session and revokes the others
 - **`EmailVerificationService`** — emails a link at signup; confirming it needs a signed-in session for the same account (see `docs/architecture/security.md`)
 - **`SmtpMailService`** — renders `src/main/resources/mail/*.txt` and sends in the background after the transaction commits; a failed send is only logged
 - **`RsaKeyService`** — loads RSA keys from inline PEM, file path, or classpath; fails startup if none is configured, unless `AUTHLYN_JWT_ALLOW_EPHEMERAL_KEY=true` (local dev/tests) allows a random per-process key
@@ -95,7 +96,7 @@ New features belong in `modules.<domain>`. Cross-cutting concerns (security, con
 - `shared/api/http.ts` — the one fetch wrapper (`request<T>`, plus `HttpError` with `status` and `NetworkError`). UI code branches on status codes, never on error bodies
 - `features/auth/` — the auth core: `api/authApi.ts` (public endpoints), `api/accountApi.ts` (bearer endpoints, `signOut`), `authorizedRequest.ts` (bearer + single-flight silent refresh, cross-tab Web Lock so a refresh token is never replayed), `session.ts` (localStorage session store, `useSession()` via `useSyncExternalStore`), `schemas.ts` (zod; `PASSWORD_RULES` mirrors the backend `StrongPasswordValidator`)
 - Forms use react-hook-form + zod through `components/form/FormTextField`; form-level errors use `FormAlert` (`role="alert"`)
-- Sign in, sign up, forgot/reset password, verify email, the OAuth callback and the account Profile and Sessions screens talk to the backend; so do the admin Overview, Users, User detail, Sessions, Organizations, Roles, Audit Log and JWKS screens (`features/admin/api/adminApi.ts`, `components/AdminList.tsx`; data loads through `shared/hooks/useResource.ts`). The other screens are still static mockups; they pass `sampleData` to `AdminShell` or `AccountShell`, which labels them. Drop it when you connect one. Tokens live in `localStorage` until the planned BFF moves them into HttpOnly cookies
+- Sign in, sign up, forgot/reset password, verify email, the OAuth callback and the account Profile, Security and Sessions screens talk to the backend; so do the admin Overview, Users, User detail, Sessions, Organizations, Roles, Audit Log and JWKS screens (`features/admin/api/adminApi.ts`, `components/AdminList.tsx`; data loads through `shared/hooks/useResource.ts`). The other screens are still static mockups; they pass `sampleData` to `AdminShell` or `AccountShell`, which labels them. Drop it when you connect one. Tokens live in `localStorage` until the planned BFF moves them into HttpOnly cookies
 - `shared/config/env.ts` — normalizes `VITE_API_BASE_URL` (trailing-slash handling)
 - `shared/types/` — TypeScript contracts shared across features
 - Path alias `@` resolves to `./src` (e.g., `@/features/auth`)

@@ -14,7 +14,7 @@ const EVENT_TYPES = [
   'organization.created', 'organization.member_added',
   'role.assigned', 'role.created', 'role.revoked',
   'session.admin_revoked', 'session.refresh_reuse_detected', 'session.revoked',
-  'user.email_verified', 'user.password_reset', 'user.platform_admin_granted',
+  'user.email_verified', 'user.password_changed', 'user.password_reset', 'user.platform_admin_granted',
   'user.profile_updated',
 ];
 

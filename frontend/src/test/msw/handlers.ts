@@ -2,7 +2,7 @@ import { http, HttpResponse } from 'msw';
 import type {
   AdminAuditEvent, AdminOrganization, AdminPage, AdminRole, AdminSession, AdminStats, AdminUserDetail, AdminUserSummary, JwkSet,
 } from '@/shared/types/admin';
-import type { AccountSession, CurrentUser, LoginResponse, RefreshResponse, SignupResponse } from '@/shared/types/auth';
+import type { AccountSession, CurrentUser, SecurityEvent, LoginResponse, RefreshResponse, SignupResponse } from '@/shared/types/auth';
 
 /** Fake backend for tests: happy paths for every identity and admin console endpoint. Override per test with `server.use`. */
 
@@ -53,6 +53,11 @@ export const adminSessions: AdminSession[] = [
 export const accountSessions: AccountSession[] = adminSessions.map(({ id, userAgent, createdAt, lastSeenAt, expiresAt }, i) => (
   { id, userAgent, createdAt, lastSeenAt, expiresAt, current: i === 0 }
 ));
+
+export const securityEvents: SecurityEvent[] = [
+  { id: 'event-9', eventType: 'user.password_changed', userAgent: null, createdAt: '2026-12-26T04:00:00Z' },
+  { id: 'session-1', eventType: 'session.started', userAgent: adminSessions[0]!.userAgent, createdAt: '2026-12-25T04:00:00Z' },
+];
 
 export const adminUsers: AdminUserSummary[] = [
   {
@@ -124,6 +129,8 @@ export const handlers = [
   }),
   http.get('*/api/auth/sessions', () => HttpResponse.json(accountSessions)),
   http.delete('*/api/auth/sessions/:id', () => new HttpResponse(null, { status: 204 })),
+  http.post('*/api/auth/password', () => new HttpResponse(null, { status: 204 })),
+  http.get('*/api/auth/security-events', () => HttpResponse.json(securityEvents)),
   http.post('*/api/auth/logout-others', () => new HttpResponse(null, { status: 204 })),
   http.post('*/api/auth/verify-email', () => new HttpResponse(null, { status: 204 })),
   http.post('*/api/auth/verify-email/resend', () => new HttpResponse(null, { status: 204 })),

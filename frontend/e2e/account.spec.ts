@@ -38,3 +38,28 @@ test('the user signs out one other device, then all the rest, and stays signed i
   await page.reload();
   await expect(page.getByText('This device')).toBeVisible();
 });
+
+test('changing the password signs out other devices and the new one works', async ({ page, backend }) => {
+  backend.signInElsewhere(EMAIL, IPHONE);
+  await page.getByRole('link', { name: 'Security' }).click();
+  const NEW_PASSWORD = 'N3w-password!';
+  const change = async (current: string) => {
+    await page.getByLabel('Current password').fill(current);
+    await page.getByLabel('New password', { exact: true }).fill(NEW_PASSWORD);
+    await page.getByLabel('Confirm new password').fill(NEW_PASSWORD);
+    await page.getByRole('button', { name: 'Change password' }).click();
+  };
+  await change('Wrong-horse-1');
+  await expect(page.getByText('That is not your current password')).toBeVisible();
+  await change(PASSWORD);
+  await expect(page.getByText(/Your other sessions were signed out/)).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'Password changed' })).toBeVisible();
+
+  await page.getByRole('link', { name: 'Sessions' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: '1 active session' })).toBeVisible();
+  await page.getByRole('button', { name: 'Sign out of this device' }).click();
+  await page.getByLabel('Email').fill(EMAIL);
+  await page.getByLabel('Password').fill(NEW_PASSWORD);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Maya Tran' })).toBeVisible();
+});

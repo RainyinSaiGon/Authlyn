@@ -82,7 +82,7 @@ export function Sessions() {
       </div>
       <p className="text-fg-3 text-[12.5px] mt-[14px]">
         Don't recognize a session? Sign it out, then{' '}
-        <Link to="/auth/forgot-password" className="text-accent">reset your password</Link>.
+        <Link to="/account/security" className="text-accent">change your password</Link>.
       </p>
 
       {confirming && (

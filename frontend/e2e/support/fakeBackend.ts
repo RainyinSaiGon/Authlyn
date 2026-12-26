@@ -24,6 +24,7 @@ export class FakeBackend {
   private resetTokens = new Map<string, { email: string; used: boolean }>();
   private verifyTokens = new Map<string, string>(); // token -> userId
   private auditEvents: object[] = []; // oldest first
+  private passwordChanges: { userId: string; createdAt: string }[] = [];
   private counter = 0;
 
   /** Calls by endpoint, e.g. calls['POST /api/public/auth/refresh']. */
@@ -136,6 +137,27 @@ export class FakeBackend {
           id: s.sessionId, userAgent: s.userAgent, createdAt: s.createdAt, lastSeenAt: s.createdAt,
           expiresAt: '2030-01-01T00:00:00Z', current: s === current,
         })));
+      }
+      case 'POST /api/auth/password': {
+        const current = this.sessionFor(request.headers()['authorization']);
+        if (!current) return status(route, 401);
+        const user = this.userById(current.userId);
+        if (user.password !== body?.currentPassword) return status(route, 403);
+        user.password = body!.newPassword!;
+        for (const s of this.activeSessionsOf(user.userId)) if (s !== current) s.revoked = true;
+        this.passwordChanges.push({ userId: user.userId, createdAt: new Date().toISOString() });
+        return status(route, 204);
+      }
+      case 'GET /api/auth/security-events': {
+        const current = this.sessionFor(request.headers()['authorization']);
+        if (!current) return status(route, 401);
+        const mine = <T extends { userId: string }>(items: Iterable<T>) => [...items].filter((i) => i.userId === current.userId);
+        return json(route, 200, [
+          ...mine(this.passwordChanges).map((c, i) => (
+            { id: `change-${i}`, eventType: 'user.password_changed', userAgent: null, createdAt: c.createdAt })),
+          ...mine(this.sessions.values()).map((s) => (
+            { id: s.sessionId, eventType: 'session.started', userAgent: s.userAgent, createdAt: s.createdAt })),
+        ].sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
       }
       case 'POST /api/auth/logout-others': {
         const current = this.sessionFor(request.headers()['authorization']);

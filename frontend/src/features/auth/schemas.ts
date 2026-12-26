@@ -50,7 +50,23 @@ export const resetPasswordSchema = z
     error: 'Passwords do not match',
   });
 
+export const changePasswordSchema = z
+  .object({
+    currentPassword: z.string().min(1, { error: 'Enter your current password' }),
+    newPassword: strongPassword,
+    confirmPassword: z.string().min(1, { error: 'Confirm your new password' }),
+  })
+  .refine((values) => values.newPassword !== values.currentPassword, {
+    path: ['newPassword'],
+    error: 'Choose a password different from the current one',
+  })
+  .refine((values) => values.newPassword === values.confirmPassword, {
+    path: ['confirmPassword'],
+    error: 'Passwords do not match',
+  });
+
 export type SignInValues = z.infer<typeof signInSchema>;
 export type SignUpValues = z.infer<typeof signUpSchema>;
 export type ForgotPasswordValues = z.infer<typeof forgotPasswordSchema>;
+export type ChangePasswordValues = z.infer<typeof changePasswordSchema>;
 export type ResetPasswordValues = z.infer<typeof resetPasswordSchema>;
