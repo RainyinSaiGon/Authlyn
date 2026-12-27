@@ -5,14 +5,14 @@ This guide describes how to set up the Authlyn development environment locally.
 ## Prerequisites
 
 - **Java 25** – Download from [oracle.com](https://www.oracle.com/java/technologies/downloads/)
-- **Node.js 20+** and **npm** – Download from [nodejs.org](https://nodejs.org/)
-- **Docker Desktop** or equivalent – For Redis and optional PostgreSQL
-- **PostgreSQL 18+** – Either via Docker Compose or Neon (cloud)
+- **Node.js 22** and **npm** – Download from [nodejs.org](https://nodejs.org/)
+- **Docker Desktop** or equivalent – For Redis, Mailpit and optional PostgreSQL
+- **PostgreSQL 18+ with pgvector** – In Docker or on Neon (cloud)
 - **Git**
 
 ## Technology Stack
 
-- **Backend**: Spring Boot 4.0.5, Gradle, PostgreSQL, Redis, JWT/JWKS, Flyway migrations
+- **Backend**: Spring Boot 4, Gradle, PostgreSQL, Redis, JWT/JWKS, Flyway migrations
 - **Frontend**: React, Vite, TypeScript
 - **Infrastructure**: Docker Compose (local), Flyway (schema management)
 
@@ -20,34 +20,10 @@ This guide describes how to set up the Authlyn development environment locally.
 
 ### Option 1: Local PostgreSQL (Docker)
 
-Add to `docker-compose.yml` (optional, if you don't use cloud):
-
-```yaml
-postgres:
-  image: postgres:18-alpine
-  container_name: authlyn-postgres
-  environment:
-    POSTGRES_DB: authlyn
-    POSTGRES_USER: authlyn
-    POSTGRES_PASSWORD: authlyn_dev_password
-  ports:
-    - "5432:5432"
-  volumes:
-    - postgres_data:/var/lib/postgresql/data
-  healthcheck:
-    test: ["CMD-SHELL", "pg_isready -U authlyn"]
-    interval: 10s
-    timeout: 3s
-    retries: 5
-
-volumes:
-  postgres_data:
-```
-
-Then:
+The image must include pgvector, because a migration creates the `vector` extension.
 
 ```bash
-docker compose up -d postgres
+docker run -d --name authlyn-postgres -e POSTGRES_DB=authlyn -e POSTGRES_USER=authlyn -e POSTGRES_PASSWORD=authlyn -p 5432:5432 pgvector/pgvector:pg18
 ```
 
 **Connection string**:
@@ -55,7 +31,7 @@ docker compose up -d postgres
 ```text
 jdbc:postgresql://localhost:5432/authlyn
 User: authlyn
-Password: authlyn_dev_password
+Password: authlyn
 ```
 
 ### Option 2: Cloud PostgreSQL (Neon)
@@ -66,15 +42,15 @@ Password: authlyn_dev_password
 
 **Advantage**: No local infrastructure needed; connection pooling included.
 
-## Redis Setup
+## Redis and Mailpit Setup
 
-Redis is used for session and token state. Start it via Docker Compose:
+Redis holds session state. Mailpit is a local inbox that catches the emails Authlyn sends. Start both with Docker Compose:
 
 ```bash
-docker compose up -d redis
+docker compose up -d
 ```
 
-This starts Redis on `localhost:6379` (default).
+Redis runs on `localhost:6379`. Read the emails at `http://localhost:8025`.
 
 ## Environment Configuration
 
@@ -86,33 +62,20 @@ Copy the example and fill in your database credentials:
 cp .env.example .env
 ```
 
-### 2. `.env` Template
+### 2. Set these values
 
-```env
-# Database
+[`.env.example`](../../.env.example) lists every setting. For the local database above, change these:
+
+```properties
 AUTHLYN_DB_URL=jdbc:postgresql://localhost:5432/authlyn
 AUTHLYN_DB_USERNAME=authlyn
-AUTHLYN_DB_PASSWORD=authlyn_dev_password
+AUTHLYN_DB_PASSWORD=authlyn
+```
 
-# Redis
-AUTHLYN_REDIS_HOST=localhost
-AUTHLYN_REDIS_PORT=6379
-AUTHLYN_REDIS_PASSWORD=
+The admin assistant indexes its documents at startup and needs an OpenAI key. Without a key, the backend only starts if you also add this line, spelled as shown:
 
-# JWT/Security
-AUTHLYN_JWT_ISSUER=http://localhost:8080
-AUTHLYN_ACCESS_TOKEN_MINUTES=15
-AUTHLYN_REFRESH_TOKEN_DAYS=30
-AUTHLYN_BCRYPT_STRENGTH=12
-
-# Frontend
-AUTHLYN_ALLOWED_ORIGINS=http://localhost:5173
-
-# Mail (MailHog for local dev)
-AUTHLYN_MAIL_HOST=localhost
-AUTHLYN_MAIL_PORT=1025
-AUTHLYN_MAIL_SMTP_AUTH=false
-AUTHLYN_MAIL_STARTTLS=false
+```properties
+authlyn.chatbot.index-on-startup=false
 ```
 
 **Note**: Never commit `.env` to version control. `.gitignore` already excludes it.
@@ -121,18 +84,26 @@ AUTHLYN_MAIL_STARTTLS=false
 
 ### 1. Start Infrastructure
 
-```powershell
-# Start Redis (and optionally PostgreSQL if using Docker)
+```bash
+docker start authlyn-postgres   # only if you use the local database
 docker compose up -d
 ```
 
 ### 2. Run Spring Boot Application
 
-```powershell
-# Windows
-.\gradlew.bat bootRun
+Spring doesn't read `.env` by itself. `SPRING_CONFIG_IMPORT` tells it to. Run these from the project folder.
 
-# macOS/Linux
+Windows PowerShell:
+
+```powershell
+$env:SPRING_CONFIG_IMPORT = "optional:file:.env[.properties]"
+.\gradlew.bat bootRun
+```
+
+macOS or Linux:
+
+```bash
+export SPRING_CONFIG_IMPORT="optional:file:.env[.properties]"
 ./gradlew bootRun
 ```
 
@@ -147,14 +118,10 @@ curl http://localhost:8080/actuator/health
 Expected response:
 
 ```json
-{
-  "status": "UP",
-  "components": {
-    "db": { "status": "UP" },
-    "redis": { "status": "UP" }
-  }
-}
+{"groups":["liveness","readiness"],"status":"UP"}
 ```
+
+`DOWN` usually means that PostgreSQL, Redis or Mailpit isn't running.
 
 ## Running the Frontend
 
@@ -189,21 +156,26 @@ npm run preview
 ./gradlew test
 
 # Run a specific test class
-./gradlew test --tests AuthServiceTest
+./gradlew test --tests LoginServiceTest
 
-# Run a specific test method
-./gradlew test --tests AuthServiceTest.testLoginSuccess
+# Run matching test methods
+./gradlew test --tests "LoginServiceTest.test*"
 ```
 
-### Backend Integration Tests (with Testcontainers)
+### Backend Integration Tests
 
-Tests using integration-test setup such as `@SpringBootTest` and `@Testcontainers` will automatically spin up containerized dependencies (PostgreSQL, Redis) and clean them up after.
+They use an in-memory H2 database, so `./gradlew test` runs them without Docker. H2 doesn't run the Flyway migrations, so check migrations against PostgreSQL.
 
 For details on test structure and naming conventions, see [Testing Baseline](../tests/testing-baseline.md).
 
-### Frontend Unit Tests (Future)
+### Frontend Tests
 
-Frontend testing strategy is documented in [Testing Baseline](../tests/testing-baseline.md). Test runners and configuration will be added during phase 01-02.
+```bash
+cd frontend
+npm run test
+npx playwright install chromium   # first run only
+npm run test:e2e
+```
 
 ## Debugging
 
@@ -239,7 +211,7 @@ logging:
 Connect with any PostgreSQL client:
 
 ```bash
-psql postgresql://authlyn:authlyn_dev_password@localhost:5432/authlyn
+psql postgresql://authlyn:authlyn@localhost:5432/authlyn
 ```
 
 View pending Flyway migrations:
@@ -250,13 +222,11 @@ SELECT * FROM flyway_schema_history ORDER BY installed_rank DESC LIMIT 10;
 
 ### Making Yourself a Platform Admin
 
-The admin console (`/admin`) needs a platform admin. `AUTHLYN_BOOTSTRAP_ADMIN_EMAILS` only promotes accounts with a verified email, and password sign-ups can't verify theirs yet, so for a local account run:
+The admin console (`/admin`) needs a platform admin.
 
-```sql
-UPDATE users SET platform_role = 'admin' WHERE email = 'you@example.com';
-```
-
-Then sign in again.
+1. Sign up, and confirm your email with the link in Mailpit (`http://localhost:8025`).
+2. Set `AUTHLYN_BOOTSTRAP_ADMIN_EMAILS` in `.env` to your address.
+3. Restart the backend and sign in again.
 
 ### Inspecting Redis
 
@@ -271,6 +241,18 @@ PONG
 Or use a UI tool like [RedisInsight](https://redis.com/redisinsight/).
 
 ## Common Issues
+
+### `.env` Settings Are Ignored
+
+**Symptom**: The backend fails to create `dataSource`, although `.env` has the database settings
+
+**Solution**: Set `SPRING_CONFIG_IMPORT` in the same terminal, or in your IDE's run configuration. See [Run Spring Boot Application](#2-run-spring-boot-application).
+
+### Startup Fails While Calling OpenAI
+
+**Symptom**: `com.openai.errors...` in the startup log
+
+**Solution**: Set a working `OPENAI_API_KEY`, or add `authlyn.chatbot.index-on-startup=false` to `.env`.
 
 ### PostgreSQL Connection Refused
 
@@ -298,7 +280,7 @@ Or use a UI tool like [RedisInsight](https://redis.com/redisinsight/).
 
 **Solution**:
 
-1. Check pending migrations: `docker compose logs postgres` (or check PostgreSQL logs)
+1. Check pending migrations: `docker logs authlyn-postgres` (or check PostgreSQL logs)
 2. Review migration scripts in `src/main/resources/db/migration/`
 3. If schema is corrupted, drop and recreate the database (backup first!):
 
@@ -309,16 +291,6 @@ Or use a UI tool like [RedisInsight](https://redis.com/redisinsight/).
 
    Then restart the application to re-run migrations.
 
-### Tests Fail with "Cannot find Docker Daemon"
-
-**Symptom**: Testcontainers integration tests fail with Docker socket error
-
-**Solution**:
-
-1. Ensure Docker Desktop is running
-2. Ensure Docker socket is accessible: `docker ps`
-3. For WSL2 (Windows): Docker Desktop must be configured to support WSL2 integration
-
 ## IDE Setup
 
 ### IntelliJ IDEA
@@ -328,6 +300,7 @@ Or use a UI tool like [RedisInsight](https://redis.com/redisinsight/).
 3. **Run Configuration**:
    - Click `Run` → `Edit Configurations`
    - Select `bootRun` or create a Gradle run config
+   - Add the environment variable `SPRING_CONFIG_IMPORT=optional:file:.env[.properties]`
    - Add VM options: `-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=5005` (for debugging)
 
 ### VS Code
@@ -345,14 +318,18 @@ Or use a UI tool like [RedisInsight](https://redis.com/redisinsight/).
 
 ```bash
 docker compose down
+docker stop authlyn-postgres
 ```
 
 ### Full Reset (Database/Redis)
 
 ```bash
-docker compose down -v  # -v removes volumes
+docker compose down -v               # -v removes volumes
+docker rm -f -v authlyn-postgres     # deletes the local database
 docker compose up -d
 ```
+
+Then create the database again with the command in [Database Setup](#database-setup).
 
 ### Clean Gradle Cache
 
