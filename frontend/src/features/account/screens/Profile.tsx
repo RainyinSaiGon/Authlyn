@@ -89,7 +89,7 @@ function ProfileForm({ user, onSaved }: { user: CurrentUser; onSaved: (user: Cur
       noValidate
       onSubmit={handleSubmit(onSubmit)}
       aria-label="Edit your profile"
-      className="glass p-6 grid grid-cols-[120px_1fr] gap-7"
+      className="glass p-6 grid sm:grid-cols-[120px_1fr] gap-7"
     >
       <Avatar name={userLabel(user)} size="xl" />
       <div className="flex flex-col gap-5 max-w-[420px]">

@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { createBrowserRouter, type RouteObject } from 'react-router-dom';
 
 import { SignIn }          from '@/features/auth/screens/SignIn';
@@ -18,39 +19,30 @@ import { Landing }  from '@/features/marketing/screens/Landing';
 import { Pricing }  from '@/features/marketing/screens/Pricing';
 import { Docs }     from '@/features/marketing/screens/Docs';
 
-import { Profile }       from '@/features/account/screens/Profile';
-import { Security }      from '@/features/account/screens/Security';
-import { Sessions }      from '@/features/account/screens/Sessions';
-import { ConnectedApps } from '@/features/account/screens/ConnectedApps';
-import { ApiKeys }       from '@/features/account/screens/ApiKeys';
-
-import { Overview }        from '@/features/admin/screens/Overview';
-import { Users }           from '@/features/admin/screens/Users';
-import { UserDetail }      from '@/features/admin/screens/UserDetail';
-import { Roles }           from '@/features/admin/screens/Roles';
-import { Organizations }   from '@/features/admin/screens/Organizations';
-import { Applications }    from '@/features/admin/screens/Applications';
-import { NewApplication }  from '@/features/admin/screens/NewApplication';
-import { ApplicationDetail } from '@/features/admin/screens/ApplicationDetail';
-import { AdminSessions }   from '@/features/admin/screens/AdminSessions';
-import { AuditLog }        from '@/features/admin/screens/AuditLog';
-import { Settings }        from '@/features/admin/screens/Settings';
-import { DevApiKeys }      from '@/features/admin/screens/DevApiKeys';
-import { Webhooks }        from '@/features/admin/screens/Webhooks';
-import { JWKS }            from '@/features/admin/screens/JWKS';
-
 import { NotFound }    from '@/features/errors/screens/NotFound';
 import { ServerError } from '@/features/errors/screens/ServerError';
 import { Maintenance } from '@/features/errors/screens/Maintenance';
 
-import { Onboarding } from '@/features/onboarding/screens/Onboarding';
-
-import { MobileSignIn } from '@/features/mobile/screens/MobileSignIn';
-import { MobileMFA }    from '@/features/mobile/screens/MobileMFA';
-import { MobilePasskey } from '@/features/mobile/screens/MobilePasskey';
-
 import { RequireAuth }  from '@/components/auth/RequireAuth';
 import { RequireAdmin } from '@/components/auth/RequireAdmin';
+
+// Load each console once, after the corresponding access check.
+const loading = <p className="p-6 text-fg-2" role="status">Loading…</p>;
+
+function accountScreen(name: keyof typeof import('./accountScreens')) {
+  const Screen = lazy(async () => ({ default: (await import('./accountScreens'))[name] }));
+  return <RequireAuth><Suspense fallback={loading}><Screen /></Suspense></RequireAuth>;
+}
+
+function adminScreen(name: keyof typeof import('./adminScreens')) {
+  const Screen = lazy(async () => ({ default: (await import('./adminScreens'))[name] }));
+  return <RequireAdmin><Suspense fallback={loading}><Screen /></Suspense></RequireAdmin>;
+}
+
+function previewScreen(name: keyof typeof import('./previewScreens')) {
+  const Screen = lazy(async () => ({ default: (await import('./previewScreens'))[name] }));
+  return <Suspense fallback={loading}><Screen /></Suspense>;
+}
 
 /** Every route in the app. Exported so tests can mount any page in a memory router. */
 export const routes: RouteObject[] = [
@@ -74,38 +66,38 @@ export const routes: RouteObject[] = [
   { path: '/oauth/signed-out',     element: <SignedOut /> },
 
   // Account (gated)
-  { path: '/account/profile',  element: <RequireAuth><Profile /></RequireAuth> },
-  { path: '/account/security', element: <RequireAuth><Security /></RequireAuth> },
-  { path: '/account/sessions', element: <RequireAuth><Sessions /></RequireAuth> },
-  { path: '/account/apps',     element: <RequireAuth><ConnectedApps /></RequireAuth> },
-  { path: '/account/keys',     element: <RequireAuth><ApiKeys /></RequireAuth> },
+  { path: '/account/profile',  element: accountScreen('Profile') },
+  { path: '/account/security', element: accountScreen('Security') },
+  { path: '/account/sessions', element: accountScreen('Sessions') },
+  { path: '/account/apps',     element: accountScreen('ConnectedApps') },
+  { path: '/account/keys',     element: accountScreen('ApiKeys') },
 
   // Admin console (gated — requires admin role in JWT)
-  { path: '/admin',           element: <RequireAdmin><Overview /></RequireAdmin> },
-  { path: '/admin/users',     element: <RequireAdmin><Users /></RequireAdmin> },
-  { path: '/admin/users/:id', element: <RequireAdmin><UserDetail /></RequireAdmin> },
-  { path: '/admin/roles',     element: <RequireAdmin><Roles /></RequireAdmin> },
-  { path: '/admin/orgs',      element: <RequireAdmin><Organizations /></RequireAdmin> },
-  { path: '/admin/apps',      element: <RequireAdmin><Applications /></RequireAdmin> },
+  { path: '/admin',           element: adminScreen('Overview') },
+  { path: '/admin/users',     element: adminScreen('Users') },
+  { path: '/admin/users/:id', element: adminScreen('UserDetail') },
+  { path: '/admin/roles',     element: adminScreen('Roles') },
+  { path: '/admin/orgs',      element: adminScreen('Organizations') },
+  { path: '/admin/apps',      element: adminScreen('Applications') },
   // Not /admin/apps/new, because "new" is a valid client ID.
-  { path: '/admin/new-app',   element: <RequireAdmin><NewApplication /></RequireAdmin> },
-  { path: '/admin/apps/:clientId', element: <RequireAdmin><ApplicationDetail /></RequireAdmin> },
-  { path: '/admin/sessions',  element: <RequireAdmin><AdminSessions /></RequireAdmin> },
-  { path: '/admin/audit',     element: <RequireAdmin><AuditLog /></RequireAdmin> },
-  { path: '/admin/settings',  element: <RequireAdmin><Settings /></RequireAdmin> },
+  { path: '/admin/new-app',   element: adminScreen('NewApplication') },
+  { path: '/admin/apps/:clientId', element: adminScreen('ApplicationDetail') },
+  { path: '/admin/sessions',  element: adminScreen('AdminSessions') },
+  { path: '/admin/audit',     element: adminScreen('AuditLog') },
+  { path: '/admin/settings',  element: adminScreen('Settings') },
 
   // Developer tools (gated)
-  { path: '/admin/keys',     element: <RequireAdmin><DevApiKeys /></RequireAdmin> },
-  { path: '/admin/webhooks', element: <RequireAdmin><Webhooks /></RequireAdmin> },
-  { path: '/admin/jwks',     element: <RequireAdmin><JWKS /></RequireAdmin> },
+  { path: '/admin/keys',     element: adminScreen('DevApiKeys') },
+  { path: '/admin/webhooks', element: adminScreen('Webhooks') },
+  { path: '/admin/jwks',     element: adminScreen('JWKS') },
 
   // Onboarding
-  { path: '/onboarding', element: <Onboarding /> },
+  { path: '/onboarding', element: previewScreen('Onboarding') },
 
   // Mobile previews
-  { path: '/mobile/sign-in', element: <MobileSignIn /> },
-  { path: '/mobile/mfa',     element: <MobileMFA /> },
-  { path: '/mobile/passkey', element: <MobilePasskey /> },
+  { path: '/mobile/sign-in', element: previewScreen('MobileSignIn') },
+  { path: '/mobile/mfa',     element: previewScreen('MobileMFA') },
+  { path: '/mobile/passkey', element: previewScreen('MobilePasskey') },
 
   // Error pages
   { path: '/500',         element: <ServerError /> },

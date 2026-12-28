@@ -22,7 +22,32 @@ test('a user makes an API key, copies it and revokes it', async ({ page, backend
     .analyze();
   expect(results.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
   await page.getByRole('button', { name: 'Make key' }).click();
-  await expect(page.getByText(/^ak_/).first()).toBeVisible();
+  const notice = page.getByRole('region', { name: 'New API key' });
+  await expect(notice.getByRole('button', { name: 'Show key' })).toBeVisible();
+  await expect(notice.getByText(/^ak_/)).toHaveCount(0);
+  // Exercise both clipboard outcomes without writing a key to the host clipboard.
+  await page.evaluate(() => {
+    let copied = '';
+    let allowed = false;
+    Object.defineProperty(navigator, 'clipboard', { value: {
+      writeText: async (value: string) => {
+        if (!allowed) {
+          allowed = true;
+          throw new DOMException('Clipboard blocked', 'NotAllowedError');
+        }
+        copied = value;
+      },
+      readText: async () => copied,
+    } });
+  });
+  const copy = notice.getByRole('button', { name: 'Copy key' });
+  await copy.click();
+  await expect(notice.getByText(/Copy failed/)).toBeVisible();
+  await expect(notice.getByText(/^ak_/)).toHaveCount(0);
+  await copy.click();
+  await expect(notice.getByText('Copied', { exact: true })).toBeVisible();
+  await notice.getByRole('button', { name: 'Show key' }).click();
+  await expect(notice.getByText(/^ak_/)).toHaveText(await page.evaluate(() => navigator.clipboard.readText()));
   await page.getByRole('button', { name: "I've copied it" }).click();
 
   await page.getByRole('button', { name: 'Revoke Backup script' }).click();

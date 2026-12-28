@@ -28,9 +28,9 @@ describe('Landing', () => {
 
   it('renders all three feature card headings', () => {
     renderLanding();
-    expect(screen.getByText('Drop-in auth UI')).toBeInTheDocument();
-    expect(screen.getByText('Roles that nest')).toBeInTheDocument();
-    expect(screen.getByText('Refresh-token chains')).toBeInTheDocument();
+    expect(screen.getByText('Two-step sign-in')).toBeInTheDocument();
+    expect(screen.getByText('Connected apps')).toBeInTheDocument();
+    expect(screen.getByText('Active sessions')).toBeInTheDocument();
   });
 
   it('renders the footer', () => {

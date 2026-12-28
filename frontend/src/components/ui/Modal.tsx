@@ -57,7 +57,7 @@ export function Modal({ title, subtitle, className = 'w-[460px]', actions, child
   };
 
   return (
-    <div className="absolute inset-0 bg-[rgba(5,12,20,0.55)] backdrop-blur-sm flex items-center justify-center z-20">
+    <div className="modal-layer">
       <div
         ref={dialogRef}
         role="dialog"
@@ -76,7 +76,7 @@ export function Modal({ title, subtitle, className = 'w-[460px]', actions, child
         </div>
         {children}
         {actions && (
-          <div className="flex items-center gap-[10px] justify-end">
+          <div className="flex items-center gap-[10px] justify-end flex-wrap">
             {actions}
           </div>
         )}

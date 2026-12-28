@@ -1,3 +1,5 @@
+import { Icon } from '@/components/ui/Icon';
+import { Avatar } from '@/components/ui/Avatar';
 import { useCallback, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AdminShell } from '@/components/layout/AdminShell';
@@ -14,11 +16,11 @@ const PERIODS = [{ value: '7', label: '7d' }, { value: '30', label: '30d' }, { v
 const count = (n: number) => n.toLocaleString('en');
 
 const statCards = (stats: AdminStats) => [
-  { label: 'USERS', value: stats.users, note: `+${count(stats.newUsersLast7Days)} in 7 days` },
-  { label: 'ORGANIZATIONS', value: stats.organizations },
-  { label: 'ACTIVE SESSIONS', value: stats.activeSessions },
-  { label: 'SIGN-INS · 24H', value: stats.signInsLast24Hours, note: 'sign-ups included' },
-];
+  { label: 'Users', icon: 'users', value: stats.users, note: `+${count(stats.newUsersLast7Days)} in 7 days` },
+  { label: 'Organizations', icon: 'building', value: stats.organizations },
+  { label: 'Active sessions', icon: 'device', value: stats.activeSessions },
+  { label: 'Sign-ins · 24h', icon: 'activity', value: stats.signInsLast24Hours, note: 'sign-ups included' },
+ ] as const;
 
 export function Overview() {
   const [period, setPeriod] = useState('30');
@@ -26,29 +28,31 @@ export function Overview() {
   const { data: stats, error, loading, reload } = useResource(load);
 
   return (
-    <AdminShell active="overview" crumbs={['Admin console', 'Overview']} title="Overview">
+    <AdminShell active="overview" crumbs={['Admin console', 'Overview']} title="Overview" actions={
+      <Link className="btn btn-ghost" to="/admin/audit"><Icon name="logs" /> View audit log</Link>
+    }>
       {error !== undefined && <LoadError error={error} what="the overview" onRetry={reload} />}
       <div aria-busy={loading}>
         {!stats && loading && <p className="text-fg-3 text-[13px]">Loading…</p>}
         {stats && (
           <>
-            <dl className="grid grid-cols-4 gap-[14px] mt-0 mb-[22px]">
+            <dl className="metrics">
               {statCards(stats).map((s) => (
                 <div key={s.label} className="glass p-[18px]">
-                  <dt className="cap">{s.label}</dt>
+                  <dt className="metric-title">{s.label}<Icon name={s.icon} size={17} /></dt>
                   <dd className="m-0 text-[32px] font-medium mt-[6px] tracking-[-0.02em]">{count(s.value)}</dd>
-                  {s.note && <dd className="m-0 text-[12px] mt-1 font-mono text-fg-3">{s.note}</dd>}
+                  {'note' in s && <dd className="metric-note">{s.note}</dd>}
                 </div>
               ))}
             </dl>
 
-            <div className="grid grid-cols-[1.4fr_1fr] gap-[14px]">
+            <div className="overview-panels">
               <div className="glass p-[22px]">
-                <div className="flex items-center justify-between mb-[18px]">
+                <div className="flex flex-wrap gap-3 items-center justify-between mb-[18px]">
                   <h2 className="m-0 text-[16px] font-semibold">Sign-ins per day (UTC)</h2>
                   <Segmented label="Time range" options={PERIODS} value={period} onChange={setPeriod} />
                 </div>
-                <SignInsChart days={stats.signInsByDay} />
+                <SignInsChart key={period} days={stats.signInsByDay} />
               </div>
 
               <div className="glass p-[22px]">
@@ -56,12 +60,10 @@ export function Overview() {
                 {stats.recentSignIns.length === 0 && <p className="m-0 text-fg-3 text-[13px]">Nobody has signed in yet.</p>}
                 <ul className="m-0 p-0 list-none">
                   {stats.recentSignIns.map((s) => (
-                    <li key={s.sessionId} className="flex items-start gap-3 py-[10px] border-b border-border last:border-b-0">
-                      <span className="w-[4px] h-[4px] rounded-full bg-accent shrink-0 mt-[8px]" />
-                      <div className="text-[13px]">
-                        <Link to={`/admin/users/${s.userId}`} className="text-inherit">{userLabel(s)}</Link>
-                        <div className="text-fg-3 text-[11.5px] font-mono mt-[2px]">{formatRelative(s.signedInAt)}</div>
-                      </div>
+                    <li key={s.sessionId} className="recent-login">
+                      <span aria-hidden="true"><Avatar name={userLabel(s)} /></span>
+                      <Link to={`/admin/users/${s.userId}`}>{userLabel(s)}</Link>
+                      <time dateTime={s.signedInAt}>{formatRelative(s.signedInAt)}</time>
                     </li>
                   ))}
                 </ul>

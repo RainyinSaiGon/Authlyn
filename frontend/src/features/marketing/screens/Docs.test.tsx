@@ -23,9 +23,9 @@ describe('Docs', () => {
 
   it('renders all three step headings', () => {
     renderDocs();
-    expect(screen.getByText(/1\. Install the SDK/i)).toBeInTheDocument();
-    expect(screen.getByText(/2\. Configure your tenant/i)).toBeInTheDocument();
-    expect(screen.getByText(/3\. Protect a route/i)).toBeInTheDocument();
+    expect(screen.getByText(/1\. Run Authlyn locally/i)).toBeInTheDocument();
+    expect(screen.getByText(/2\. Register an application/i)).toBeInTheDocument();
+    expect(screen.getByText(/3\. Connect your client/i)).toBeInTheDocument();
   });
 
   it('renders all four doc nav groups', () => {
@@ -38,6 +38,6 @@ describe('Docs', () => {
 
   it('renders the tip card', () => {
     renderDocs();
-    expect(screen.getByText('TIP')).toBeInTheDocument();
+    expect(screen.getByText(/Keep client secrets/)).toBeInTheDocument();
   });
 });

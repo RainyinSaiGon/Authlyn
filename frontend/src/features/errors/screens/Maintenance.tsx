@@ -15,16 +15,7 @@ export function Maintenance() {
           </p>
         </div>
 
-        <div className="glass xs px-[20px] py-[12px] flex items-center gap-3">
-          <span className="w-[6px] h-[6px] rounded-full bg-warning animate-pulse shrink-0" />
-          <span className="text-fg-2 text-[13px]">Estimated time: <span className="font-mono text-fg-bright">~30 min</span></span>
-        </div>
-
-        <p className="text-fg-3 text-[12px] m-0">
-          Check{' '}
-          <a href="#" className="text-accent-soft underline">status.authlyn.io</a>
-          {' '}for live updates.
-        </p>
+        <a href="/" className="btn btn-ghost">Try again</a>
       </div>
     </div>
   );

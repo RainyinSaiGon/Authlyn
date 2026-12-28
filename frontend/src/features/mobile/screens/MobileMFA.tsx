@@ -5,7 +5,7 @@ const CODE_CELLS = ['3', '7', '4', '·', '·', '·'];
 
 export function MobileMFA() {
   return (
-    <div className="min-h-screen bg-[#070d14] flex items-center justify-center p-8">
+    <div className="min-h-screen flex items-center justify-center py-6">
       <div className="flex flex-col items-center gap-8">
         <PhoneFrame>
           <div className="pt-[60px] px-[28px] pb-[40px] flex flex-col gap-[28px]">
@@ -43,7 +43,7 @@ export function MobileMFA() {
             </p>
           </div>
         </PhoneFrame>
-        <p className="text-fg-3 text-[12px] font-mono">Mobile · MFA Challenge</p>
+        <p className="text-fg-3 text-[12px] font-mono">Design preview · MFA Challenge</p>
       </div>
     </div>
   );

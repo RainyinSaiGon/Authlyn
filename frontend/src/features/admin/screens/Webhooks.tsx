@@ -44,7 +44,7 @@ export function Webhooks() {
         {!webhooks && loading && <p className="text-fg-3 text-[13px]">Loading…</p>}
         {webhooks?.length === 0 && <EmptyState title="No webhooks yet" body="Add the address of a system that should hear about events." />}
         {webhooks && selected && (
-          <div className="grid grid-cols-[1fr_1.8fr] gap-[14px] items-start">
+          <div className="grid xl:grid-cols-[1fr_1.8fr] gap-[14px] items-start">
             <div className="glass overflow-hidden">
               <SelectList
                 label="Webhooks"

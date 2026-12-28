@@ -81,7 +81,7 @@ function UserProfile({ user, onChanged }: { user: AdminUserDetail; onChanged: ()
       <Tabs label="User details" options={['Overview', 'Sessions']} value={tab} onChange={setTab}>
         <div className="mt-[18px]">
           {tab === 'Overview' && (
-            <div className="grid grid-cols-[1.6fr_1fr] gap-[14px]">
+            <div className="grid xl:grid-cols-[1.6fr_1fr] gap-[14px]">
               <div className="glass p-[22px]">
                 <h2 className="m-0 text-[16px] font-semibold mb-[16px]">Identity</h2>
                 <dl className="grid grid-cols-2 gap-[18px] m-0">

@@ -56,7 +56,7 @@ function SignedInUser() {
   if (current.status !== 'ready') return null;
   const { displayName, email } = current.user;
   return (
-    <div className="flex items-center gap-[10px]">
+    <div className="flex items-center gap-[10px] min-w-0">
       <Avatar name={displayName || email} size="md" />
       <div className="leading-[1.3] min-w-0">
         <div className="text-[13px] font-medium truncate">{displayName || email}</div>

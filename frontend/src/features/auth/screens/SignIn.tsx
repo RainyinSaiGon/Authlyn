@@ -61,6 +61,7 @@ export function SignIn() {
 
   return (
     <AuthShell head="Sign in" centered>
+      {!oauthRequest && <p className="auth-subtitle">Continue to your Authlyn account.</p>}
       <form noValidate onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-5" aria-label="Sign in">
         {oauthRequest && (
           <p className="m-0 text-[13px] text-fg-2 text-center">You will then go back to the application you came from.</p>
@@ -75,7 +76,7 @@ export function SignIn() {
           autoComplete="current-password"
         />
 
-        <div className="flex items-center justify-end text-[12.5px]">
+        <div className="flex items-center justify-end text-[13px] -mt-2">
           <Link to="/auth/forgot-password" className="text-accent no-underline">Forgot password</Link>
         </div>
 
@@ -87,7 +88,6 @@ export function SignIn() {
       <div className="divider">OR CONTINUE WITH</div>
 
       <div className="flex items-center gap-2">
-        <Button variant="ghost" size="sm" icon="passkey" className="flex-1 justify-center">Passkey</Button>
         <Button variant="ghost" size="sm" icon="google" className="flex-1 justify-center" onClick={() => window.location.assign(socialLoginUrl('google', oauthRequest))}>Google</Button>
         <Button variant="ghost" size="sm" icon="github" className="flex-1 justify-center" onClick={() => window.location.assign(socialLoginUrl('github', oauthRequest))}>GitHub</Button>
       </div>

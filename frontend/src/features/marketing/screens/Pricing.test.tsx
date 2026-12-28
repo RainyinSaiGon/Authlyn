@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { Pricing } from './Pricing';
 
@@ -11,6 +12,15 @@ function renderPricing() {
 }
 
 describe('Pricing', () => {
+  it('updates the example price and identifies self-hosting as the available option', async () => {
+    renderPricing();
+    expect(screen.getByText(/No subscriptions are sold here/)).toBeInTheDocument();
+    await userEvent.click(screen.getByText('Yearly · save 18%'));
+    expect(screen.getByText('$0.00984')).toBeInTheDocument();
+    await userEvent.click(screen.getByText('Monthly'));
+    expect(screen.getByText('$0.012')).toBeInTheDocument();
+  });
+
   it('renders the main heading', () => {
     renderPricing();
     expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument();

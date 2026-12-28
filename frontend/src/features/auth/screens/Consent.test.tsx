@@ -31,6 +31,7 @@ describe('Consent', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Let Acme use your account?' })).toBeInTheDocument();
     expect(Object.fromEntries(query!)).toEqual({ client_id: 'acme-web', scope: 'openid email' });
+    expect(screen.getByText('acme-web')).toBeVisible();
     expect(screen.getByText('maya.tran@pagoda.dev')).toBeInTheDocument();
     const permissions = within(screen.getByRole('list', { name: /acme will be able to/i })).getAllByRole('listitem');
     expect(permissions.map((p) => p.textContent)).toEqual([

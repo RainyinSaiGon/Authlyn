@@ -67,7 +67,7 @@ function Application({ application, onChanged }: { application: OAuthClient; onC
   return (
     <>
       {secret && <NewSecret secret={secret} />}
-      <div className="grid grid-cols-[1.6fr_1fr] gap-[14px] items-start">
+      <div className="grid xl:grid-cols-[1.6fr_1fr] gap-[14px] items-start">
         <EditForm application={application} onSaved={onChanged} />
         <div className="flex flex-col gap-[14px]">
           <section className="glass p-[22px]">

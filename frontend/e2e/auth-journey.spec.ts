@@ -71,6 +71,8 @@ test('sign-in works with the keyboard alone', async ({ page, backend }) => {
   await page.goto('/auth/sign-in');
 
   await page.keyboard.press('Tab');
+  await expect(page.getByRole('link', { name: 'Authlyn' })).toBeFocused();
+  await page.keyboard.press('Tab');
   await expect(page.getByLabel('Email')).toBeFocused();
   await page.keyboard.type(EMAIL);
   await page.keyboard.press('Tab');

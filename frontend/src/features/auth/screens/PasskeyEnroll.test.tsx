@@ -11,30 +11,15 @@ function renderPasskeyEnroll() {
 }
 
 describe('PasskeyEnroll', () => {
-  it('renders the Register a passkey heading', () => {
+  it('explains that this sign-in option is unavailable', () => {
     renderPasskeyEnroll();
-    expect(screen.getByRole('heading', { level: 1, name: /register a passkey/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Passkeys' })).toBeInTheDocument();
+    expect(screen.getByText('Design preview')).toBeInTheDocument();
+    expect(screen.getByText(/Passkey enrollment is unavailable/)).toBeInTheDocument();
   });
 
-  it('renders the Touch ID feature prompt', () => {
+  it('returns to the working sign-in form', () => {
     renderPasskeyEnroll();
-    expect(screen.getByText(/touch id/i)).toBeInTheDocument();
-  });
-
-  it('renders all three feature bullet points', () => {
-    renderPasskeyEnroll();
-    expect(screen.getByText(/private to this device/i)).toBeInTheDocument();
-    expect(screen.getByText(/phishing-resistant/i)).toBeInTheDocument();
-    expect(screen.getByText(/works offline/i)).toBeInTheDocument();
-  });
-
-  it('renders the Continue button', () => {
-    renderPasskeyEnroll();
-    expect(screen.getByRole('button', { name: /continue/i })).toBeInTheDocument();
-  });
-
-  it('renders the Skip for now link', () => {
-    renderPasskeyEnroll();
-    expect(screen.getByText(/skip for now/i)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Back to sign in' })).toHaveAttribute('href', '/auth/sign-in');
   });
 });

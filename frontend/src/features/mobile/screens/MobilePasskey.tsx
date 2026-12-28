@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/Button';
 
 export function MobilePasskey() {
   return (
-    <div className="min-h-screen bg-[#070d14] flex items-center justify-center p-8">
+    <div className="min-h-screen flex items-center justify-center py-6">
       <div className="flex flex-col items-center gap-8">
         <PhoneFrame>
           <div className="pt-[60px] px-[28px] pb-[40px] flex flex-col gap-[28px]">
@@ -38,7 +38,7 @@ export function MobilePasskey() {
             </div>
           </div>
         </PhoneFrame>
-        <p className="text-fg-3 text-[12px] font-mono">Mobile · Passkey Enroll</p>
+        <p className="text-fg-3 text-[12px] font-mono">Design preview · Passkey Enroll</p>
       </div>
     </div>
   );

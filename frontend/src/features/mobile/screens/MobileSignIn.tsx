@@ -4,12 +4,12 @@ import { InputField } from '@/components/ui/InputField';
 
 export function MobileSignIn() {
   return (
-    <div className="min-h-screen bg-[#070d14] flex items-center justify-center p-8">
+    <div className="min-h-screen flex items-center justify-center py-6">
       <div className="flex flex-col items-center gap-8">
         <PhoneFrame>
           <div className="pt-[60px] px-[28px] pb-[40px] flex flex-col gap-[22px]">
             <div className="mt-[8px]">
-              <div className="w-[40px] h-[40px] rounded-[12px] bg-[linear-gradient(135deg,#f87d49,#6cd0b0)] mb-[16px]" />
+              <div className="w-[40px] h-[40px] rounded-[12px] bg-[url(/favicon.svg)] bg-center bg-no-repeat mb-[16px]" />
               <h1 className="m-0 text-[26px] font-semibold tracking-[-0.01em]">Welcome back</h1>
               <p className="m-0 mt-[4px] text-fg-3 text-[13.5px]">Sign in to Pagoda</p>
             </div>
@@ -33,7 +33,7 @@ export function MobileSignIn() {
             </p>
           </div>
         </PhoneFrame>
-        <p className="text-fg-3 text-[12px] font-mono">Mobile · Sign In</p>
+        <p className="text-fg-3 text-[12px] font-mono">Design preview · Sign In</p>
       </div>
     </div>
   );

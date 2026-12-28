@@ -28,7 +28,7 @@ export function Settings() {
 
 function Sections({ settings: s }: { settings: AdminSettings }) {
   return (
-    <div className="grid grid-cols-2 gap-[14px]">
+    <div className="grid lg:grid-cols-2 gap-[14px]">
       <Section title="Features">
         <Row label="Emails" variable="AUTHLYN_MAIL_ENABLED">
           {s.emailFrom ? <>Sent from {s.emailFrom}</> : <StatusPill tone="warn">No email is sent</StatusPill>}

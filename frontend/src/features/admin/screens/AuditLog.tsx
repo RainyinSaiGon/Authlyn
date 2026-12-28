@@ -47,7 +47,7 @@ export function AuditLog() {
 
   return (
     <AdminShell active="audit" crumbs={['Admin console', 'Audit Log']} title="Audit Log">
-      <div className="flex items-center gap-[10px] mb-[18px]">
+      <div className="audit-tools">
         <form role="search" onSubmit={onSearch} className="flex items-center gap-[10px] flex-1 max-w-[460px]">
           <div className="glass xs p-[8px_12px] flex items-center gap-2 flex-1">
             <Icon name="search" size={14} className="text-fg-3 shrink-0" />
@@ -58,7 +58,7 @@ export function AuditLog() {
               defaultValue={q}
               aria-label="Search by user"
               className="bg-transparent border-0 outline-none text-fg-1 w-full text-[13px] font-sans"
-              placeholder="Search by a user's name or email"
+              placeholder="Name or email"
             />
           </div>
           <Button type="submit" variant="ghost" size="sm">Search</Button>
@@ -70,8 +70,11 @@ export function AuditLog() {
           className="glass xs p-[8px_12px] text-fg-1 text-[13px] font-sans [&>option]:text-black"
         >
           <option value="">All events</option>
-          {EVENT_TYPES.map((type) => <option key={type}>{type}</option>)}
+          {EVENT_TYPES.map(type => <option key={type} value={type}>{type.replaceAll('_', ' ').replace('.', ' · ')}</option>)}
         </select>
+        {(q || event) && !!events.data?.items.length && (
+          <Button variant="link" size="sm" onClick={() => show({ q:'', event:'' })}>Clear filters</Button>
+        )}
         <span role="status" className="ml-auto text-fg-3 text-[12.5px] font-mono">
           {events.data && formatCount(events.data.totalItems, 'event')}
         </span>
@@ -90,7 +93,7 @@ export function AuditLog() {
       >
         {(items) => (
           <div className="glass overflow-x-auto">
-            <table className="tbl">
+            <table className="tbl audit-table stacked-table">
               <thead>
                 <tr>
                   <th>Event</th>
@@ -104,15 +107,16 @@ export function AuditLog() {
                 {items.map((e) => (
                   <tr key={e.id}>
                     <td>
+                      <div className="event-name">{e.eventType.replaceAll('_', ' ').replace('.', ' · ')}</div>
                       <div className="font-mono text-[12px] text-accent-soft">{e.eventType}</div>
                       {Object.entries(e.details).map(([key, value]) => (
                         <div key={key} className="font-mono text-fg-3 text-[11.5px] mt-[2px]">{key}: {value}</div>
                       ))}
                     </td>
-                    <td className="text-[13px]"><UserCell user={e.actor} none="System" /></td>
-                    <td className="text-[13px]"><UserCell user={e.target} none="None" /></td>
-                    <td className="text-fg-2 text-[13px]">{e.organization?.name ?? 'None'}</td>
-                    <td className="font-mono text-fg-3 text-[12px]">{formatDateTime(e.createdAt)}</td>
+                    <td data-label="Actor" className="text-[13px]"><UserCell user={e.actor} none="System" /></td>
+                    <td data-label="Affected user" className="text-[13px]"><UserCell user={e.target} none="None" /></td>
+                    <td data-label="Organization" className="text-fg-2 text-[13px]">{e.organization?.name ?? 'None'}</td>
+                    <td data-label="Time" className="font-mono text-fg-3 text-[12px]">{formatDateTime(e.createdAt)}</td>
                   </tr>
                 ))}
               </tbody>
