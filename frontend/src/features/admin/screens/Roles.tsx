@@ -24,7 +24,7 @@ export function Roles() {
       >
         {(items) => (
           <div className="glass overflow-x-auto">
-            <table className="tbl">
+            <table className="tbl stacked-table">
               <thead>
                 <tr>
                   <th>Role</th>
@@ -37,16 +37,16 @@ export function Roles() {
                 {items.map((r) => (
                   <tr key={r.id}>
                     <td>
-                      <div className="font-medium flex items-center gap-2">
+                      <div className="font-medium flex flex-wrap items-center gap-2">
                         {r.name}
                         {r.systemRole && <span className="pill">Built in</span>}
                       </div>
                       <div className="text-fg-3 text-[12px] font-mono mt-[2px]">{r.key}</div>
                       {r.description && <div className="text-fg-3 text-[12px] mt-[2px]">{r.description}</div>}
                     </td>
-                    <td className="text-[13px]">{r.organization.name}</td>
-                    <td className="text-fg-2 text-[13px]">{formatCount(r.assignments, 'member')}</td>
-                    <td className="font-mono text-fg-3 text-[12px]">{formatDateTime(r.createdAt)}</td>
+                    <td data-label="Organization" className="text-[13px]">{r.organization.name}</td>
+                    <td data-label="Assigned to" className="text-fg-2 text-[13px]">{formatCount(r.assignments, 'member')}</td>
+                    <td data-label="Created" className="font-mono text-fg-3 text-[12px]">{formatDateTime(r.createdAt)}</td>
                   </tr>
                 ))}
               </tbody>

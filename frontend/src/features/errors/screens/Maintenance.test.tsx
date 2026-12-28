@@ -7,12 +7,7 @@ test('renders heading', () => {
   expect(screen.getByText('Under maintenance')).toBeInTheDocument();
 });
 
-test('renders estimated time', () => {
+test('offers a fresh request to the homepage', () => {
   render(<MemoryRouter><Maintenance /></MemoryRouter>);
-  expect(screen.getByText(/~30 min/)).toBeInTheDocument();
-});
-
-test('renders status link', () => {
-  render(<MemoryRouter><Maintenance /></MemoryRouter>);
-  expect(screen.getByText(/status\.authlyn\.io/)).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Try again' })).toHaveAttribute('href', '/');
 });

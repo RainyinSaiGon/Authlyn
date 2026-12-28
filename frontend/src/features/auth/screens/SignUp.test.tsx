@@ -33,9 +33,9 @@ describe('SignUp', () => {
     expect(screen.getByLabelText(/email/i)).toHaveAttribute('autocomplete', 'email');
     expect(passwordInput()).toHaveAttribute('autocomplete', 'new-password');
     expect(screen.getByRole('button', { name: /create account/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /sign up with a passkey/i })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /terms/i })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /privacy/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /sign up with a passkey/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /terms/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /privacy/i })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: /sign in/i })).toBeInTheDocument();
   });
 

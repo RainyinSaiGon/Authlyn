@@ -4,12 +4,13 @@ This folder tracks UX and design references for Authlyn.
 
 ## Documents
 
+- [Responsive interface review](./responsive-interface.md) — findings, implementation decisions and verification
 - [Design Screens](./figma-screens.md) — full inventory of the 38 Claude Design screens and their migration task mapping
 - [Vendor UI Requirements](./vendor-ui-requirements.md)
 
 ## Design Source Location
 
-All design work lives in the `design/` folder at the repository root. This folder was produced by Claude Design and is the source of truth for tokens, fonts, primitive components, and screen layouts.
+The current theme and responsive layout rules live in [frontend styles](../../frontend/src/styles/). The original `design/` folder preserves the prototypes that informed the first implementation.
 
 Key source files:
 

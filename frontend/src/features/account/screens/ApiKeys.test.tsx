@@ -37,7 +37,13 @@ test('makes a key and shows it once', async () => {
   await userEvent.selectOptions(screen.getByLabelText('Expires'), 'Never');
   await click('Make key');
 
-  expect(await screen.findByText('ak_secret')).toBeInTheDocument();
+  await screen.findByRole('button', { name: 'Show key' });
+  expect(screen.queryByText('ak_secret')).not.toBeInTheDocument();
+  await click('Show key');
+  expect(screen.getByText('ak_secret')).toBeInTheDocument();
+  await click('Hide key');
+  expect(screen.queryByText('ak_secret')).not.toBeInTheDocument();
+  await click('Show key');
   expect(sent).toEqual([{ name: 'Backup script', scopes: ['orgs:read', 'orgs:write'], expiresInDays: null }]);
   expect(await screen.findByRole('table')).toHaveTextContent('Backup script');
   await click("I've copied it");

@@ -43,7 +43,7 @@ describe('SignIn', () => {
     expect(screen.getByLabelText(/password/i)).toHaveAttribute('autocomplete', 'current-password');
     expect(screen.getByRole('button', { name: /^sign in$/i })).toHaveAttribute('type', 'submit');
     expect(screen.getByText(/or continue with/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /passkey/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /passkey/i })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /google/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /github/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /forgot password/i })).toBeInTheDocument();

@@ -25,7 +25,7 @@ export function SessionsTable({ sessions, showUser = false, onRevoked }: Session
   return (
     <>
       <div className="glass overflow-x-auto">
-        <table className="tbl">
+        <table className="tbl stacked-table">
           <thead>
             <tr>
               {showUser && <th>User</th>}
@@ -40,11 +40,11 @@ export function SessionsTable({ sessions, showUser = false, onRevoked }: Session
             {sessions.map((s) => (
               <tr key={s.id}>
                 {showUser && <td><UserCell user={s} /></td>}
-                <td title={s.userAgent ?? undefined}>{describeUserAgent(s.userAgent)}</td>
-                <td className="font-mono text-fg-3 text-[12px]">{formatDateTime(s.createdAt)}</td>
-                <td className="font-mono text-fg-3 text-[12px]">{formatRelative(s.lastSeenAt)}</td>
-                <td className="font-mono text-fg-3 text-[12px]">{formatDateTime(s.expiresAt)}</td>
-                <td className="text-right">
+                <td data-label="Browser · OS" title={s.userAgent ?? undefined}>{describeUserAgent(s.userAgent)}</td>
+                <td data-label="Signed in" className="font-mono text-fg-3 text-[12px]">{formatDateTime(s.createdAt)}</td>
+                <td data-label="Last active" className="font-mono text-fg-3 text-[12px]">{formatRelative(s.lastSeenAt)}</td>
+                <td data-label="Expires" className="font-mono text-fg-3 text-[12px]">{formatDateTime(s.expiresAt)}</td>
+                <td data-label="Session" className="text-right">
                   {s.id === currentSessionId ? (
                     <StatusPill tone="ok">This session</StatusPill>
                   ) : (

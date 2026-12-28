@@ -26,7 +26,7 @@ export function Applications() {
         )}
         {applications && applications.length > 0 && (
           <div className="glass overflow-x-auto">
-            <table className="tbl">
+            <table className="tbl stacked-table">
               <thead>
                 <tr>
                   <th>Application</th>
@@ -43,12 +43,12 @@ export function Applications() {
                       <Link to={`/admin/apps/${a.clientId}`} className="font-medium text-inherit">{a.name}</Link>
                       <div className="text-fg-3 text-[12px] mt-[2px]">{KINDS[kindOf(a)].label}</div>
                     </td>
-                    <td className="font-mono text-[12px] text-accent-soft">{a.clientId}</td>
-                    <td className="font-mono text-fg-3 text-[12px] break-all">
-                      {a.redirectUris.length > 0 ? a.redirectUris.map((uri) => <div key={uri}>{uri}</div>) : 'None'}
+                    <td data-label="Client ID" className="font-mono text-[12px] text-accent-soft">{a.clientId}</td>
+                    <td data-label="Redirects to" className="font-mono text-fg-3 text-[12px] break-all">
+                      {a.redirectUris.length > 0 ? <div>{a.redirectUris.map((uri) => <div key={uri}>{uri}</div>)}</div> : 'None'}
                     </td>
-                    <td className="font-mono text-fg-3 text-[12px]">{formatDateTime(a.createdAt)}</td>
-                    <td>
+                    <td data-label="Registered" className="font-mono text-fg-3 text-[12px]">{formatDateTime(a.createdAt)}</td>
+                    <td data-label="Status">
                       <StatusPill tone={a.enabled ? 'ok' : 'warn'}>{a.enabled ? 'Enabled' : 'Disabled'}</StatusPill>
                     </td>
                   </tr>

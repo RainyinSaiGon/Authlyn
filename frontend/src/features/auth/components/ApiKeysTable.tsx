@@ -21,7 +21,7 @@ export function ApiKeysTable<K extends ApiKey>({ keys, owner, revoke, onRevoked 
   return (
     <>
       <div className="glass overflow-x-auto">
-        <table className="tbl">
+        <table className="tbl stacked-table">
           <thead>
             <tr>
               {owner && <th>User</th>}
@@ -41,11 +41,11 @@ export function ApiKeysTable<K extends ApiKey>({ keys, owner, revoke, onRevoked 
                   {key.name}
                   <div className="text-fg-3 text-[12px] font-mono mt-[2px]">made {formatDateTime(key.createdAt)}</div>
                 </td>
-                <td className="font-mono text-[12px]">{key.prefix}…</td>
-                <td className="font-mono text-[12px]">{key.scopes.join(', ')}</td>
-                <td className="font-mono text-fg-3 text-[12px]">{key.lastUsedAt ? formatRelative(key.lastUsedAt) : 'Never'}</td>
-                <td className="font-mono text-fg-3 text-[12px]"><Expiry at={key.expiresAt} /></td>
-                <td className="text-right">
+                <td data-label="Key" className="font-mono text-[12px]">{key.prefix}…</td>
+                <td data-label="Permissions" className="font-mono text-[12px]">{key.scopes.join(', ')}</td>
+                <td data-label="Last used" className="font-mono text-fg-3 text-[12px]">{key.lastUsedAt ? formatRelative(key.lastUsedAt) : 'Never'}</td>
+                <td data-label="Expires" className="font-mono text-fg-3 text-[12px]"><Expiry at={key.expiresAt} /></td>
+                <td data-label="Action" className="text-right">
                   <Button variant="danger" size="sm" aria-label={`Revoke ${label(key)}`} onClick={() => setTarget(key)}>
                     Revoke
                   </Button>

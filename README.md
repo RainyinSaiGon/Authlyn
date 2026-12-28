@@ -1,6 +1,7 @@
 <!-- markdownlint-disable MD033 MD041 -->
 <p align="center">
-  <img src="./design/ds/Logo-transparent.png" alt="Authlyn logo" width="280" />
+  <img src="./frontend/public/favicon.svg" alt="" width="58" />
+  <br /><strong>Authlyn</strong>
 </p>
 
 <p align="center">
@@ -13,7 +14,7 @@
 
 Authlyn is an identity and access management platform. People sign in to it, and other applications can use it to sign their users in through OpenID Connect. The backend is Spring Boot and the frontend is React.
 
-![Authlyn's admin webhooks page, with the page where a user lets another application use their account in front](docs/images/authlyn-screens.webp)
+![Authlyn admin overview showing a 30-day sign-in trend and recent activity with sample data](docs/images/admin-overview.webp)
 
 [Architecture](docs/architecture/index.md) · [Docs](docs/README.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [License](LICENSE)
 

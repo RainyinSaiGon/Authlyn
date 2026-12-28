@@ -24,11 +24,11 @@ export function Organizations() {
         empty={{ title: 'No organizations yet', body: 'Organizations appear here once a user creates one.' }}
       >
         {(items) => (
-          <div className="grid grid-cols-3 gap-[14px]">
+          <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-[14px]">
             {items.map((o) => (
               <article key={o.id} className="glass p-5 flex flex-col gap-[14px]">
                 <div className="flex items-center gap-3">
-                  <div aria-hidden="true" className="w-[38px] h-[38px] rounded-[10px] bg-[linear-gradient(135deg,rgba(248,125,73,0.25),rgba(108,208,176,0.15))] flex items-center justify-center text-fg-bright font-semibold text-[14px] border border-border shrink-0">
+                  <div aria-hidden="true" className="w-[38px] h-[38px] rounded-[10px] bg-[linear-gradient(135deg,rgba(143,129,255,0.25),rgba(108,208,176,0.15))] flex items-center justify-center text-fg-bright font-semibold text-[14px] border border-border shrink-0">
                     {o.name.charAt(0).toUpperCase()}
                   </div>
                   <div className="min-w-0">

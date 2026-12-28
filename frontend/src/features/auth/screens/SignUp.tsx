@@ -62,22 +62,10 @@ export function SignUp() {
         <FormTextField control={control} name="password" label="Password" type="password" autoComplete="new-password" />
         <PasswordRules password={password} />
 
-        <p className="m-0 text-[12px] text-fg-2 leading-[1.55]">
-          By continuing you accept the{' '}
-          <a href="#" className="text-accent no-underline">Terms</a> and{' '}
-          <a href="#" className="text-accent no-underline">Privacy</a>.
-        </p>
-
         <Button type="submit" className="justify-center w-full" disabled={isSubmitting}>
           {isSubmitting ? 'Creating account…' : 'Create account'}
         </Button>
       </form>
-
-      <div className="divider">OR</div>
-
-      <Button variant="ghost" icon="passkey" className="justify-center w-full">
-        Sign up with a passkey
-      </Button>
 
       <p className="text-[12.5px] text-fg-3 text-center m-0">
         Already registered? <Link to={withOAuthRequest('/auth/sign-in', oauthRequest)} className="text-accent no-underline">Sign in</Link>

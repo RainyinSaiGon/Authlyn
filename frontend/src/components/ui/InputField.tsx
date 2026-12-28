@@ -1,4 +1,5 @@
-import { useId, type HTMLInputAutoCompleteAttribute, type ReactNode, type Ref } from 'react';
+import { Icon } from './Icon';
+import { useId, useState, type HTMLInputAutoCompleteAttribute, type ReactNode, type Ref } from 'react';
 
 interface InputFieldProps {
   label?: string;
@@ -38,6 +39,8 @@ export function InputField({
   onChange,
   onBlur,
 }: InputFieldProps) {
+  const [visible, setVisible] = useState(false);
+  const canReveal = type === 'password' && !suffix;
   const id = useId();
   const messageId = `${id}-message`;
   const message = error ?? hint;
@@ -49,7 +52,7 @@ export function InputField({
           id={id}
           ref={inputRef}
           name={name}
-          type={type}
+          type={canReveal && visible ? 'text' : type}
           value={value ?? ''}
           placeholder={placeholder}
           autoComplete={autoComplete}
@@ -62,6 +65,13 @@ export function InputField({
           onChange={(e) => onChange?.(e.target.value)}
           onBlur={onBlur}
         />
+        {canReveal && (
+          <button type="button" className="reveal" disabled={disabled} aria-controls={id}
+            title={visible ? 'Hide password' : 'Show password'} aria-pressed={visible}
+            onClick={() => setVisible(!visible)}>
+            <Icon name="eye" size={18} /><span className="sr-only">Show {label?.toLowerCase() ?? 'password'}</span>
+          </button>
+        )}
         {suffix && (
           <span className="absolute right-3 top-1/2 -translate-y-1/2 text-fg-3 text-[12px]">
             {suffix}

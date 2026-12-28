@@ -35,9 +35,10 @@ export function ApiKeys() {
             Keys for <span className="font-display italic text-mint font-normal">your scripts</span>
           </h1>
         </div>
-        <Button icon="plus" onClick={() => setCreating(true)}>New API key</Button>
+        <Button disabled={!!created} icon="plus" onClick={() => setCreating(true)}>New API key</Button>
       </div>
 
+      {!created && <p className="key-intro">Give each script its own key. Choose only the permissions it needs and set an expiration date.</p>}
       {created && <NewKey value={created} onDone={() => setCreated(null)} />}
 
       {error !== undefined && (
@@ -74,15 +75,19 @@ export function ApiKeys() {
 
 /** Authlyn keeps only a hash, so this is the one chance to copy the key. */
 function NewKey({ value, onDone }: { value: string; onDone: () => void }) {
+  const [revealed, setRevealed] = useState(false);
   return (
     <section aria-label="New API key" className="glass p-[22px] mb-[18px]">
       <h2 className="m-0 text-[16px] font-semibold">Copy your key now</h2>
       <p role="status" className="mt-[6px] mb-[14px] text-fg-2 text-[13px]">
-        It won't be shown again. Send it as <code className="font-mono">Authorization: Bearer</code> and keep it secret.
+        Once you dismiss this message, you cannot retrieve the key. Send it as <code className="font-mono">Authorization: Bearer</code> and keep it secret.
       </p>
-      <code className="codeblock block break-all whitespace-pre-wrap">{value}</code>
-      <div className="flex items-center justify-end gap-3 mt-[14px]">
-        <CopyButton text={value}>Copy key</CopyButton>
+      <code className="codeblock block break-all whitespace-pre-wrap">{revealed ? value : '••••••••••••••••'}</code>
+      <div className="flex flex-wrap items-center justify-end gap-3 mt-[14px]">
+        <Button variant="link" size="sm" onClick={() => setRevealed(!revealed)}>
+          {revealed ? 'Hide key' : 'Show key'}
+        </Button>
+        <CopyButton text={value} failureMessage="Copy failed. Reveal the key and select it to copy manually.">Copy key</CopyButton>
         <Button size="sm" onClick={onDone}>I've copied it</Button>
       </div>
     </section>
@@ -115,7 +120,7 @@ function CreateKey({ onClose, onDone }: { onClose: () => void; onDone: (key: str
         {failure && <FormAlert>{failure}</FormAlert>}
         <FormTextField control={control} name="name" label="Name" hint="What will use it, such as “Backup script”." />
         <fieldset
-          className="m-0 p-0 border-0 flex flex-col gap-[10px]"
+          className="scope-list"
           aria-describedby={scopesError ? 'scopes-error' : undefined}
         >
           <legend className="p-0 mb-[10px] text-[13px] font-medium">What it can do as you</legend>
@@ -138,7 +143,7 @@ function CreateKey({ onClose, onDone }: { onClose: () => void; onDone: (key: str
           Expires
           <select
             {...register('expiresInDays')}
-            className="glass xs p-[8px_12px] text-fg-1 text-[13px] font-sans font-normal [&>option]:text-black"
+            className="glass xs p-3 text-fg-1 text-[13px] font-sans font-normal"
           >
             {EXPIRY.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
           </select>

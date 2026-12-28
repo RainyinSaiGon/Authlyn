@@ -1,5 +1,4 @@
 import { Link } from 'react-router-dom';
-import { Button } from '@/components/ui/Button';
 
 export function NotFound() {
   return (
@@ -12,9 +11,7 @@ export function NotFound() {
             The page you're looking for doesn't exist or has been moved.
           </p>
         </div>
-        <Link to="/">
-          <Button>Go home</Button>
-        </Link>
+        <Link className="btn btn-primary" to="/">Go home</Link>
       </div>
     </div>
   );

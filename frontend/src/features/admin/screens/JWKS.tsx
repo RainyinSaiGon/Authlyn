@@ -21,7 +21,7 @@ export function JWKS() {
         {!data && loading && <p className="text-fg-3 text-[13px]">Loading…</p>}
         {data && (
           <>
-            <div className="grid grid-cols-2 gap-[14px] mb-[22px]">
+            <div className="grid lg:grid-cols-2 gap-[14px] mb-[22px]">
               {data.keys.map((k) => (
                 <section key={k.kid} className="glass p-[20px]">
                   <h2 className="m-0 font-mono text-[13px] font-medium break-all">{k.kid}</h2>

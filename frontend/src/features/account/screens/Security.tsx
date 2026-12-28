@@ -55,7 +55,7 @@ export function Security() {
         {!events && loading && <p className="text-fg-3 text-[13px]">Loading…</p>}
         {events && (
           <div className="glass overflow-x-auto">
-            <table className="tbl">
+            <table className="tbl stacked-table">
               <thead>
                 <tr>
                   <th>Event</th>
@@ -67,10 +67,10 @@ export function Security() {
                 {events.map((event) => (
                   <tr key={event.id}>
                     <td className="font-medium">{EVENT_LABELS[event.eventType] ?? event.eventType}</td>
-                    <td className="text-fg-3" title={event.userAgent ?? undefined}>
+                    <td data-label="Browser · OS" className="text-fg-3" title={event.userAgent ?? undefined}>
                       {event.eventType === 'session.started' && describeUserAgent(event.userAgent)}
                     </td>
-                    <td className="font-mono text-fg-3 text-[12px]">{formatDateTime(event.createdAt)}</td>
+                    <td data-label="When" className="font-mono text-fg-3 text-[12px]">{formatDateTime(event.createdAt)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -95,14 +95,15 @@ function SignInSections({ onChanged }: { onChanged: () => void }) {
   const { hasPassword } = current.user;
   return (
     <>
-      <h2 className="text-[18px] font-semibold mt-0 mb-[14px]">Password</h2>
+      <div className="security-settings"><section><h2 className="text-[18px] font-semibold mt-0 mb-[14px]">Password</h2>
       {hasPassword ? <ChangePasswordForm onChanged={onChanged} /> : (
         <p className="glass p-6 m-0 text-fg-2 text-[13.5px]">
           Your account has no password. You sign in with Google or GitHub.
         </p>
       )}
-      <h2 className="text-[18px] font-semibold mt-8 mb-[14px]">Two-step sign-in</h2>
+      </section><section><h2 className="text-[18px] font-semibold mt-0 mb-[14px]">Two-step sign-in</h2>
       <TwoStepSection hasPassword={hasPassword} onChanged={onChanged} />
+      </section></div>
     </>
   );
 }

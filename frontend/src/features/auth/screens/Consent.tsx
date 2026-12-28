@@ -1,3 +1,4 @@
+import { Icon } from '@/components/ui/Icon';
 import { useCallback, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { AuthShell } from '@/components/layout/AuthShell';
@@ -54,23 +55,26 @@ export function Consent() {
 function Request({ details, signedInAs, state }: { details: ConsentDetails; signedInAs: string; state: string }) {
   const { client, requestedScopes, previouslyGrantedScopes } = details;
   return (
-    <AuthShell head={`Let ${client.name} use your account?`} centered>
+    <AuthShell head={`Let ${client.name} use your account?`} centered className="w-[488px]">
+      <div className="client-id">Client ID <code>{client.clientId}</code></div>
       <p className="m-0 text-[13px] text-fg-2 text-center">
         You are signed in as <strong className="font-medium text-fg-1 break-all">{signedInAs}</strong>.
       </p>
 
       <div>
         <h2 id="permissions" className="m-0 mb-[10px] text-[13px] font-medium">{client.name} will be able to:</h2>
-        <ul aria-labelledby="permissions" className="m-0 pl-[18px] list-disc flex flex-col gap-2 text-[13px] text-fg-2">
+        <ul aria-labelledby="permissions" className="permissions">
           {requestedScopes.map(({ scope, description }) => (
             <li key={scope}>
-              {description}
+              <Icon name={scope === 'email' ? 'mail' : scope === 'profile' ? 'user' : 'key'} size={18} />
+              <span>{description}</span>
               {previouslyGrantedScopes.includes(scope) && <span className="text-fg-3"> (already allowed)</span>}
             </li>
           ))}
         </ul>
       </div>
 
+      <p className="text-sm text-fg-2">Only allow access if you recognize this app. You can remove its access later in Connected apps.</p>
       {/* Real forms: the answer is a page load, which the backend ends by going back to the application. */}
       <div className="flex gap-2">
         <AnswerForm clientId={client.clientId} state={state} scopes={[]}>

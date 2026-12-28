@@ -1,66 +1,55 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { formatUtcDay } from '@/shared/format';
 
-const WIDTH = 500;
-const HEIGHT = 140;
+type Day = { date: string; count: number };
 
-/** Sign-ins per UTC day as bars. Hovering names a day; screen readers get the same numbers as a table. */
-export function SignInsChart({ days }: { days: { date: string; count: number }[] }) {
-  const [hovered, setHovered] = useState<number | null>(null);
-  const max = Math.max(...days.map((d) => d.count), 0);
+export function SignInsChart({ days }: { days: Day[] }) {
+  const [index, setIndex] = useState<number | null>(null);
+  const gradient = useId();
+  const max = Math.max(...days.map(d => d.count), 0);
+  if (!max) return <p className="empty-chart">No sign-ins in this period.</p>;
 
-  if (max === 0) {
-    return (
-      <p className="m-0 h-[176px] flex items-center justify-center text-fg-3 text-[13px]">
-        No sign-ins in this period.
-      </p>
-    );
-  }
-
-  const slot = WIDTH / days.length;
-  const gap = Math.min(2, slot * 0.25);
-  const day = hovered === null ? undefined : days[hovered];
+  const x = (i: number) => days.length === 1 ? 300 : i * 600 / (days.length - 1);
+  const y = (d: Day) => 184 - 166 * d.count / max;
+  const points = days.map((d, i) => `${x(i)},${y(d)}`).join(' ');
+  const active = Math.min(index ?? days.length - 1, days.length - 1);
+  const day = days[active]!;
+  const label = `${formatUtcDay(day.date)} · ${day.count.toLocaleString('en')} sign-ins`;
 
   return (
-    <div>
-      <div aria-hidden="true">
-        <div className="flex justify-between font-mono text-[11.5px] text-fg-3 mb-[6px]">
-          <span>{day ? `${formatUtcDay(day.date)}: ${day.count}` : `Most in a day: ${max}`}</span>
-        </div>
-        <svg
-          viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
-          preserveAspectRatio="none"
-          className="w-full h-[140px] block border-b border-border"
-          onMouseLeave={() => setHovered(null)}
-        >
-          {days.map((d, i) => {
-            const height = (d.count / max) * (HEIGHT - 4);
-            return (
-              <g key={d.date} onMouseEnter={() => setHovered(i)}>
-                <rect x={i * slot} y={0} width={slot} height={HEIGHT} fill="transparent" />
-                <rect
-                  x={i * slot + gap / 2}
-                  y={HEIGHT - height}
-                  width={slot - gap}
-                  height={height}
-                  className="fill-accent"
-                  opacity={hovered === null || hovered === i ? 1 : 0.55}
-                />
-              </g>
-            );
-          })}
+    <div className="trend">
+      <div className="chart-value">{label}</div>
+      <div className="plot" onMouseLeave={() => setIndex(null)}
+        onMouseMove={event => {
+          const { left, width } = event.currentTarget.getBoundingClientRect();
+          setIndex(Math.max(0, Math.round((event.clientX - left) / width * (days.length - 1))));
+        }}>
+        <svg aria-hidden="true" viewBox="0 0 600 190" preserveAspectRatio="none">
+          <defs>
+            <linearGradient id={gradient} x2="0" y2="1">
+              <stop stopColor="#8975ff" stopOpacity=".42" /><stop offset="1" stopColor="#8975ff" stopOpacity=".01" />
+            </linearGradient>
+          </defs>
+          {[18, 59, 100, 142, 184].map(pos => <path key={pos} d={`M0 ${pos}h600`} stroke="#383945" strokeDasharray="4 5" />)}
+          {days.length > 1 && <>
+            <polygon points={`0,184 ${points} 600,184`} fill={`url(#${gradient})`} />
+            <polyline points={points} fill="none" stroke="#a69bff" strokeWidth="2.5" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+          </>}
+          <path d={`M${x(active)} ${y(day)}V184`} stroke="#afa7ff" strokeDasharray="4 4" />
         </svg>
-        <div className="flex justify-between font-mono text-[11.5px] text-fg-3 mt-[6px]">
-          <span>{formatUtcDay(days[0]!.date)}</span>
-          <span>{formatUtcDay(days[days.length - 1]!.date)}</span>
-        </div>
+        <i style={{ left: x(active) / 6 + '%', top: y(day) / 1.9 + '%' }} />
+        {days.length > 1 && <input type="range" aria-label="Inspect sign-ins by day" aria-valuetext={label}
+          min={0} max={days.length-1} value={active} onChange={e => setIndex(e.currentTarget.valueAsNumber)} />}
+      </div>
+      <div className="flex justify-between text-xs text-fg-3">
+        <span>{formatUtcDay(days[0]!.date)}</span>
+        {days.length > 2 && <span>{formatUtcDay(days[Math.floor(days.length / 2)]!.date)}</span>}
+        {days.length > 1 && <span>{formatUtcDay(days[days.length - 1]!.date)}</span>}
       </div>
       <table className="sr-only">
         <caption>Sign-ins per day (UTC)</caption>
         <thead><tr><th>Day</th><th>Sign-ins</th></tr></thead>
-        <tbody>
-          {days.map((d) => <tr key={d.date}><td>{formatUtcDay(d.date)}</td><td>{d.count}</td></tr>)}
-        </tbody>
+        <tbody>{days.map(d => <tr key={d.date}><td>{formatUtcDay(d.date)}</td><td>{d.count}</td></tr>)}</tbody>
       </table>
     </div>
   );

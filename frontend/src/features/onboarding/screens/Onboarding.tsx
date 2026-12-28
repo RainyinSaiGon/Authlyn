@@ -12,6 +12,7 @@ export function Onboarding() {
   return (
     <div className="min-h-screen bg-bg flex items-center justify-center px-4">
       <div className="w-full max-w-[520px]">
+        <p className="eye text-center mb-4">Design preview · Changes are not saved</p>
         <div className="flex items-center gap-1 mb-[32px] overflow-x-auto">
           {STEPS.map((s, i) => (
             <div key={s} className="flex items-center gap-1 shrink-0">

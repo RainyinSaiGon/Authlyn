@@ -50,7 +50,7 @@ export function Users() {
               defaultValue={q}
               aria-label="Search users"
               className="bg-transparent border-0 outline-none text-fg-1 w-full text-[13px] font-sans"
-              placeholder="Search by name, email, or user ID"
+              placeholder="Name, email or ID"
             />
           </div>
           <Button type="submit" variant="ghost" size="sm">Search</Button>
@@ -76,7 +76,7 @@ export function Users() {
       >
         {(items) => (
           <div className="glass overflow-x-auto">
-            <table className="tbl">
+            <table className="tbl stacked-table">
               <thead>
                 <tr>
                   <th>User</th>
@@ -93,7 +93,7 @@ export function Users() {
                       <div className="flex items-center gap-3">
                         <Avatar name={userLabel(u)} />
                         <div>
-                          <div className="font-medium flex items-center gap-2">
+                          <div className="font-medium flex flex-wrap items-center gap-2">
                             <Link to={`/admin/users/${u.id}`} className="text-inherit">{userLabel(u)}</Link>
                             {!u.emailVerified && <StatusPill tone="warn">Unverified email</StatusPill>}
                           </div>
@@ -101,10 +101,10 @@ export function Users() {
                         </div>
                       </div>
                     </td>
-                    <td><span className={u.platformRole === 'admin' ? 'pill accent' : 'pill'}>{u.platformRole === 'admin' ? 'Admin' : 'User'}</span></td>
-                    <td className="text-fg-3 text-[13px]">{u.organizations.map((o) => o.name).join(', ') || 'None'}</td>
-                    <td className="font-mono text-fg-3 text-[12px]">{formatDateTime(u.createdAt)}</td>
-                    <td className="font-mono text-fg-3 text-[12px]">{u.lastActiveAt ? formatRelative(u.lastActiveAt) : 'Never'}</td>
+                    <td data-label="Platform role"><span className={u.platformRole === 'admin' ? 'pill accent' : 'pill'}>{u.platformRole === 'admin' ? 'Admin' : 'User'}</span></td>
+                    <td data-label="Organizations" className="text-fg-3 text-[13px]">{u.organizations.map((o) => o.name).join(', ') || 'None'}</td>
+                    <td data-label="Joined" className="font-mono text-fg-3 text-[12px]">{formatDateTime(u.createdAt)}</td>
+                    <td data-label="Last active" className="font-mono text-fg-3 text-[12px]">{u.lastActiveAt ? formatRelative(u.lastActiveAt) : 'Never'}</td>
                   </tr>
                 ))}
               </tbody>
